@@ -1,0 +1,36 @@
+# ──────────────────────────────────────────────────────────────────────
+# Local dev compose — FalkorDB sidecar + this repo's app for ETL development.
+#
+# The shipped product is a SINGLE container (see Dockerfile). This compose
+# is for the workbench during corpus-building, before image bake.
+# ──────────────────────────────────────────────────────────────────────
+
+services:
+
+  falkor:
+    image: falkordb/falkordb:latest
+    container_name: spain-tax-falkor
+    restart: "no"                       # explicit start/stop, no auto-restart (per feedback_no_login_loops)
+    ports:
+      - "6390:6379"                     # Redis/Cypher only — UI not needed for ETL
+    volumes:
+      # FalkorDB persists to /var/lib/falkordb/data (CONFIG GET dir confirms).
+      # Bind to host so BGSAVE produces a portable dump.rdb we can bake into
+      # the shipped single-container image.
+      - ./data/falkor:/var/lib/falkordb/data
+    environment:
+      FALKORDB_ARGS: "--maxmemory 8gb --maxmemory-policy noeviction"
+
+  redis-frontier:
+    image: redis:7-alpine
+    container_name: spain-tax-frontier
+    restart: "no"
+    ports:
+      - "6380:6379"
+    command: ["redis-server", "--appendonly", "no", "--save", ""]
+
+  # The ETL itself runs against the workbench's host Python during dev.
+  # No app container in compose — keep iteration fast.
+
+volumes:
+  falkor-data:

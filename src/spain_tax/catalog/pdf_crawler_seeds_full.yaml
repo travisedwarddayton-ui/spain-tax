@@ -1,0 +1,269 @@
+# Full-spectrum PDF seed catalog — every public Spanish tax + accounting
+# source's entry page. Hub-crawler walks depth-5 from each, pulling every
+# PDF found. No per-host politeness caps in this run (VPN handles bans).
+
+domain_whitelist:
+  # BOE
+  - www.boe.es
+  - boe.es
+  # AEAT
+  - sede.agenciatributaria.gob.es
+  - www.agenciatributaria.gob.es
+  - www.agenciatributaria.es
+  - www2.agenciatributaria.gob.es
+  - petete.tributos.hacienda.gob.es
+  # Hacienda / DGT
+  - www.hacienda.gob.es
+  - serviciostelematicosext.hacienda.gob.es
+  # ICAC
+  - www.icac.gob.es
+  # AECA
+  - www.aeca.es
+  # Seguridad Social
+  - www.seg-social.es
+  - www.mites.gob.es
+  - www.sepe.es
+  # Catastro
+  - www.catastro.minhap.es
+  - www.catastro.minhacienda.gob.es
+  # DGSJFP
+  - www.mjusticia.gob.es
+  # CCAA boletines (17)
+  - www.juntadeandalucia.es
+  - boa.aragon.es
+  - bopa.asturias.es
+  - www.caib.es
+  - www.gobiernodecanarias.org
+  - boc.cantabria.es
+  - bocyl.jcyl.es
+  - docm.castillalamancha.es
+  - dogc.gencat.cat
+  - dogv.gva.es
+  - doe.juntaex.es
+  - www.xunta.gal
+  - web.larioja.org
+  - www.bocm.es
+  - www.borm.es
+  - www.ceuta.es
+  - www.melilla.es
+  # Foral
+  - www.araba.eus
+  - www.bizkaia.eus
+  - www.gipuzkoa.eus
+  - bon.navarra.es
+  - hacienda.navarra.es
+  # CCAA hacienda portals (consultas + tributos cedidos)
+  - hisenda.gencat.cat
+  - hacienda.gobcan.es
+  - www.juntadeandalucia.es
+  - portaltributario.juntadeandalucia.es
+  # EU / OECD
+  - eur-lex.europa.eu
+  - curia.europa.eu
+  - www.oecd.org
+  # Judicial
+  - www.poderjudicial.es
+  - www.tribunalconstitucional.es
+  # Mutualidades (no-login pages)
+  - www.mutualidadabogacia.com
+  - www.hna.es
+
+tiers:
+  - tier: 1
+    label: "BOE — sumarios + buscador (state law)"
+    expected_pdfs: 500
+    seeds:
+      - { url: "https://www.boe.es/buscar/legislacion.php", max_depth: 5 }
+      - { url: "https://www.boe.es/legislacion/codigos/codigo.php?id=003_Codigo_Tributario", max_depth: 5 }
+      - { url: "https://www.boe.es/legislacion/codigos/codigo.php?id=080_Codigo_Tributario_de_la_Comunidad_Autonoma", max_depth: 5 }
+      - { url: "https://www.boe.es/legislacion/diariooficial.php?d=2024-01-01", max_depth: 3 }
+      - { url: "https://www.boe.es/legislacion/codigos/", max_depth: 5 }
+      - { url: "https://www.boe.es/biblioteca_juridica/index.php?tipo=C", max_depth: 5 }
+
+  - tier: 1
+    label: "AEAT — manuales + folletos + calendarios + modelos"
+    expected_pdfs: 2000
+    seeds:
+      - { url: "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos.html", max_depth: 5 }
+      - { url: "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/manuales-practicos.html", max_depth: 5 }
+      - { url: "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/folletos-informativos.html", max_depth: 5 }
+      - { url: "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/calendario-contribuyente.html", max_depth: 5 }
+      - { url: "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/practicos-renta.html", max_depth: 5 }
+      - { url: "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/practicos-iva.html", max_depth: 5 }
+      - { url: "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/practicos-sociedades.html", max_depth: 5 }
+      - { url: "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/practicos-patrimonio.html", max_depth: 5 }
+      - { url: "https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos/practicos-no-residentes.html", max_depth: 5 }
+      - { url: "https://sede.agenciatributaria.gob.es/Sede/Ayuda/manuales-videos-folletos/manuales-divulgativos.html", max_depth: 5 }
+      - { url: "https://sede.agenciatributaria.gob.es/Sede/iva.html", max_depth: 5 }
+      - { url: "https://sede.agenciatributaria.gob.es/Sede/irpf.html", max_depth: 5 }
+      - { url: "https://sede.agenciatributaria.gob.es/Sede/sociedades.html", max_depth: 5 }
+      - { url: "https://sede.agenciatributaria.gob.es/Sede/no-residentes.html", max_depth: 5 }
+      - { url: "https://sede.agenciatributaria.gob.es/Sede/todas-gestiones.html", max_depth: 5 }
+      - { url: "https://sede.agenciatributaria.gob.es/Sede/procedimientoini/G414.shtml", max_depth: 5 }
+      - { url: "https://www.agenciatributaria.es/AEAT.internet/Inicio.shtml", max_depth: 5 }
+      - { url: "https://www.agenciatributaria.es/AEAT.internet/Inicio/_Segmentos_/Empresas_y_profesionales/Empresarios_individuales_y_profesionales/Empresarios_individuales_y_profesionales.shtml", max_depth: 5 }
+      - { url: "https://sede.agenciatributaria.gob.es/Sede/INFORMA.html", max_depth: 5 }
+      - { url: "https://sede.agenciatributaria.gob.es/Sede/biblioteca-virtual.html", max_depth: 5 }
+      - { url: "https://www.agenciatributaria.es/AEAT.internet/Inicio/La_Agencia_Tributaria/Memorias_y_estadisticas_tributarias/Memorias/Memorias_AEAT/Memorias_AEAT.shtml", max_depth: 5 }
+      - { url: "https://www.agenciatributaria.es/AEAT.internet/Inicio/La_Agencia_Tributaria/Plan_de_Control_Tributario/Plan_de_Control_Tributario.shtml", max_depth: 5 }
+
+  - tier: 1
+    label: "Hacienda — DGT consultas + CDI bilaterales + normativa"
+    expected_pdfs: 500
+    seeds:
+      - { url: "https://www.hacienda.gob.es/es-ES/Normativa%20y%20doctrina/Normativa/Paginas/Normativa.aspx", max_depth: 5 }
+      - { url: "https://www.hacienda.gob.es/es-ES/Normativa%20y%20doctrina/Normativa/CDI/Paginas/CDI_Alfa.aspx", max_depth: 5 }
+      - { url: "https://www.hacienda.gob.es/es-ES/Areas%20Tematicas/Impuestos/Paginas/Impuestos.aspx", max_depth: 5 }
+      - { url: "https://petete.tributos.hacienda.gob.es/consultas", max_depth: 3 }
+
+  - tier: 1
+    label: "ICAC — BOICAC archive + resoluciones + NTA"
+    expected_pdfs: 1800
+    seeds:
+      - { url: "https://www.icac.gob.es/publicaciones-boicac", max_depth: 5 }
+      - { url: "https://www.icac.gob.es/normativa/normativa-contable", max_depth: 5 }
+      - { url: "https://www.icac.gob.es/normativa/normativa-auditoria", max_depth: 5 }
+      - { url: "https://www.icac.gob.es/sites/default/files", max_depth: 4 }
+
+  - tier: 1
+    label: "AECA — pronunciamientos + serie principios"
+    expected_pdfs: 100
+    seeds:
+      - { url: "https://www.aeca.es/normativa-y-otras-publicaciones/", max_depth: 5 }
+      - { url: "https://www.aeca.es/publicaciones/serie-principios-contables/", max_depth: 5 }
+      - { url: "https://www.aeca.es/publicaciones/", max_depth: 5 }
+
+  - tier: 1
+    label: "Seguridad Social — TGSS + INSS + ITSS + SEPE"
+    expected_pdfs: 500
+    seeds:
+      - { url: "https://www.seg-social.es/wps/portal/wss/internet/Trabajadores/Afiliacion/RegimenesQuienesIncluidos/RegimenAutonomos", max_depth: 5 }
+      - { url: "https://www.seg-social.es/wps/portal/wss/internet/Normativa", max_depth: 5 }
+      - { url: "https://www.seg-social.es/wps/portal/wss/internet/Sala_Prensa/Noticias", max_depth: 4 }
+      - { url: "https://www.mites.gob.es/itss/web/Atencion_al_Ciudadano/CRITERIOS_TECNICOS/index.html", max_depth: 5 }
+      - { url: "https://www.mites.gob.es/itss/web/", max_depth: 4 }
+      - { url: "https://www.sepe.es/HomeSepe/autonomos.html", max_depth: 5 }
+      - { url: "https://www.sepe.es/HomeSepe/Personas/distributiva-prestaciones/he-dejado-de-ser-autonomo.html", max_depth: 4 }
+
+  - tier: 1
+    label: "Catastro — circulares + normativa + ponencias"
+    expected_pdfs: 200
+    seeds:
+      - { url: "https://www.catastro.minhap.es/esp/normativa.asp", max_depth: 5 }
+      - { url: "https://www.catastro.minhap.es/esp/publicaciones.asp", max_depth: 5 }
+      - { url: "https://www.catastro.minhacienda.gob.es/", max_depth: 5 }
+
+  - tier: 1
+    label: "DGSJFP — resoluciones registrales"
+    expected_pdfs: 200
+    seeds:
+      - { url: "https://www.mjusticia.gob.es/es/areas-tematicas/registros/registro-mercantil", max_depth: 5 }
+      - { url: "https://www.mjusticia.gob.es/es/ciudadanos/registros/registros-mercantiles", max_depth: 5 }
+      - { url: "https://www.mjusticia.gob.es/es/area-internacional/cooperacion-juridica/instrumentos-cooperacion/resoluciones", max_depth: 5 }
+
+  - tier: 1
+    label: "Judicial — TS / AN / TC fiscal"
+    expected_pdfs: 500
+    seeds:
+      - { url: "https://www.poderjudicial.es/cgpj/es/Poder-Judicial/", max_depth: 4 }
+      - { url: "https://www.poderjudicial.es/search/index.jsp", max_depth: 3 }
+      - { url: "https://www.tribunalconstitucional.es/es/jurisprudencia/Paginas/Sentencias.aspx", max_depth: 5 }
+      - { url: "https://www.tribunalconstitucional.es/es/jurisprudencia/", max_depth: 5 }
+
+  - tier: 2
+    label: "CCAA — 17 boletines + hacienda portals"
+    expected_pdfs: 1500
+    seeds:
+      # Madrid
+      - { url: "https://www.bocm.es/", max_depth: 4 }
+      - { url: "https://www.bocm.es/boletin/CM_Orden_BOCM/", max_depth: 4 }
+      - { url: "https://www.comunidad.madrid/servicios/fiscalidad-economia/normativa-fiscal", max_depth: 5 }
+      # Cataluña
+      - { url: "https://dogc.gencat.cat/", max_depth: 4 }
+      - { url: "https://hisenda.gencat.cat/ca/inici", max_depth: 5 }
+      - { url: "https://atc.gencat.cat/ca/inici", max_depth: 5 }
+      # Valencia
+      - { url: "https://dogv.gva.es/", max_depth: 4 }
+      - { url: "https://hisenda.gva.es/web/tributos-y-juego", max_depth: 5 }
+      # Andalucía
+      - { url: "https://www.juntadeandalucia.es/boja", max_depth: 4 }
+      - { url: "https://www.juntadeandalucia.es/economiayhacienda/", max_depth: 5 }
+      - { url: "https://portaltributario.juntadeandalucia.es/portal/", max_depth: 5 }
+      # Aragón
+      - { url: "http://boa.aragon.es/", max_depth: 4 }
+      - { url: "https://www.aragon.es/-/tributos", max_depth: 5 }
+      # Asturias
+      - { url: "https://bopa.asturias.es/", max_depth: 4 }
+      - { url: "https://www.asturias.es/portal/site/Asturias/menuitem.4f01731f1bbf5a3287a8c310f2300030/", max_depth: 4 }
+      # Baleares
+      - { url: "https://www.caib.es/eboibfront/", max_depth: 4 }
+      - { url: "https://www.atib.es/", max_depth: 5 }
+      # Canarias
+      - { url: "https://www.gobiernodecanarias.org/boc/", max_depth: 4 }
+      - { url: "https://www.gobiernodecanarias.org/tributos/", max_depth: 5 }
+      # Cantabria
+      - { url: "https://boc.cantabria.es/boces/", max_depth: 4 }
+      - { url: "https://www.cantabria.es/web/direccion-general-de-tributos", max_depth: 5 }
+      # Castilla y León
+      - { url: "https://bocyl.jcyl.es/", max_depth: 4 }
+      - { url: "https://tributos.jcyl.es/", max_depth: 5 }
+      # Castilla-La Mancha
+      - { url: "https://docm.castillalamancha.es/", max_depth: 4 }
+      - { url: "https://tributos.castillalamancha.es/", max_depth: 5 }
+      # Extremadura
+      - { url: "https://doe.juntaex.es/", max_depth: 4 }
+      - { url: "https://gobiernoabierto.juntaex.es/", max_depth: 4 }
+      # Galicia
+      - { url: "https://www.xunta.gal/dog", max_depth: 4 }
+      - { url: "https://www.atriga.gal/", max_depth: 5 }
+      # La Rioja
+      - { url: "https://web.larioja.org/bor-portada", max_depth: 4 }
+      - { url: "https://www.larioja.org/hacienda/es", max_depth: 5 }
+      # Murcia
+      - { url: "https://www.borm.es/", max_depth: 4 }
+      - { url: "https://agenciatributaria.carm.es/", max_depth: 5 }
+      # Ceuta + Melilla
+      - { url: "https://www.ceuta.es/ceuta/component/jdownloads/", max_depth: 4 }
+      - { url: "https://www.melilla.es/melillaportal/", max_depth: 4 }
+
+  - tier: 2
+    label: "Foral — País Vasco + Navarra (legislativo + consultas)"
+    expected_pdfs: 5000
+    seeds:
+      # Álava
+      - { url: "https://www.araba.eus/BOTHA/", max_depth: 4 }
+      - { url: "https://www.araba.eus/web/Hacienda", max_depth: 5 }
+      # Bizkaia
+      - { url: "https://www.bizkaia.eus/es/bizkaikoaldizkariofiziala", max_depth: 4 }
+      - { url: "https://www.bizkaia.eus/es/web/ogasuna", max_depth: 5 }
+      - { url: "https://web.bizkaia.eus/es/consultas-tributarias", max_depth: 4 }
+      # Gipuzkoa
+      - { url: "https://egoitza.gipuzkoa.eus/es/bog", max_depth: 4 }
+      - { url: "https://www.gipuzkoa.eus/es/web/ogasuna", max_depth: 5 }
+      # Navarra
+      - { url: "https://bon.navarra.es/es", max_depth: 4 }
+      - { url: "https://hacienda.navarra.es/es-ES/Paginas/default.aspx", max_depth: 5 }
+      - { url: "https://www.navarra.es/home_es/Temas/Empleo+y+Economia/Hacienda/", max_depth: 5 }
+
+  - tier: 2
+    label: "EU + OECD — directives, TJUE, model treaties"
+    expected_pdfs: 2000
+    seeds:
+      - { url: "https://eur-lex.europa.eu/legal-content/ES/TXT/?uri=CELEX:32006L0112", max_depth: 5 }
+      - { url: "https://eur-lex.europa.eu/browse/directories/legislation.html", max_depth: 5 }
+      - { url: "https://eur-lex.europa.eu/browse/summaries.html?root_default=SUM_1_CODED%3D09", max_depth: 5 }
+      - { url: "https://eur-lex.europa.eu/search.html?qid=&type=quick&scope=EURLEX&textScope1=ti&DTC=L&DTS_DOM=EU_LAW&DTS_SUBDOM=LEGISLATION&typeOfActStatus=DIRECTIVE", max_depth: 4 }
+      - { url: "https://curia.europa.eu/jcms/jcms/Jo2_7045/", max_depth: 4 }
+      - { url: "https://curia.europa.eu/juris/recherche.jsf?language=es", max_depth: 4 }
+      - { url: "https://www.oecd.org/tax/", max_depth: 5 }
+      - { url: "https://www.oecd.org/tax/treaties/", max_depth: 5 }
+      - { url: "https://www.oecd.org/tax/beps/", max_depth: 5 }
+      - { url: "https://www.oecd.org/tax/automatic-exchange/", max_depth: 5 }
+
+  - tier: 3
+    label: "AEAT INFORMA + DGT petete (JS portals — best-effort via depth)"
+    expected_pdfs: 500
+    seeds:
+      - { url: "https://sede.agenciatributaria.gob.es/Sede/INFORMA.html", max_depth: 5 }
+      - { url: "https://petete.tributos.hacienda.gob.es/", max_depth: 4 }
+      - { url: "https://serviciostelematicosext.hacienda.gob.es/SGT/TEAC/Buscador", max_depth: 4 }

@@ -1,0 +1,204 @@
+# ──────────────────────────────────────────────────────────────────────
+# Publication channels — one config per host/portal an adapter targets.
+# Loaded by Tier-2 channel graph at init.
+# ──────────────────────────────────────────────────────────────────────
+
+channels:
+
+  # ── BOE family ───────────────────────────────────────────────────────
+  - channel_id: boe
+    host: boe.es
+    adapter: spain_tax.adapters.boe:BOEAdapter
+    transport: httpx                  # httpx | playwright
+    rate_limit_rps: 5.0
+    concurrency: 8
+    needs_browser: false
+    sumario_api: "https://www.boe.es/datosabiertos/api/boe/sumario/{date}"
+    consolidated_endpoint: "https://www.boe.es/buscar/act.php?id={boe_id}"
+    license: public_domain
+    robots_respect: true
+
+  # ── DGT consultas vinculantes ───────────────────────────────────────
+  - channel_id: dgt_petete
+    host: petete.tributos.hacienda.gob.es
+    adapter: spain_tax.adapters.dgt:DGTAdapter
+    transport: playwright             # JS-rendered search
+    rate_limit_rps: 2.0
+    concurrency: 4
+    needs_browser: true
+    seed_paths:
+      - "/Consultas/buscador.aspx"
+    license: public_domain
+
+  # ── TEAC + TEAR ─────────────────────────────────────────────────────
+  - channel_id: teac_dyctea
+    host: serviciostelematicosext.hacienda.gob.es
+    adapter: spain_tax.adapters.teac:TEACAdapter
+    transport: httpx
+    rate_limit_rps: 3.0
+    concurrency: 6
+    needs_browser: false
+    seed_paths:
+      - "/SGT/TEAC/Buscador"
+
+  # ── CENDOJ ──────────────────────────────────────────────────────────
+  - channel_id: cendoj
+    host: poderjudicial.es
+    adapter: spain_tax.adapters.cendoj:CendojAdapter
+    transport: playwright
+    rate_limit_rps: 0.5               # anti-bot — be polite
+    concurrency: 2
+    needs_browser: true
+    notes: "Captcha-prone. Sessions + jittered backoff."
+    seed_paths:
+      - "/search/openDocument.action"
+
+  # ── Tribunal Constitucional ─────────────────────────────────────────
+  - channel_id: tc
+    host: tribunalconstitucional.es
+    adapter: spain_tax.adapters.tc:TCAdapter
+    transport: httpx
+    rate_limit_rps: 3.0
+    concurrency: 4
+
+  # ── EU ──────────────────────────────────────────────────────────────
+  - channel_id: eurlex
+    host: eur-lex.europa.eu
+    adapter: spain_tax.adapters.eurlex:EURLexAdapter
+    transport: httpx
+    rate_limit_rps: 5.0
+    concurrency: 8
+    license: open
+    robots_respect: true
+
+  - channel_id: curia
+    host: curia.europa.eu
+    adapter: spain_tax.adapters.tjue:TJUEAdapter
+    transport: httpx
+    rate_limit_rps: 3.0
+    concurrency: 4
+
+  # ── AEAT family ─────────────────────────────────────────────────────
+  - channel_id: aeat_sede
+    host: sede.agenciatributaria.gob.es
+    adapter: spain_tax.adapters.aeat_sede:AEATSedeAdapter
+    transport: httpx
+    rate_limit_rps: 4.0
+    concurrency: 6
+    notes: "Manuales prácticos + criterios + Plan de Control."
+
+  - channel_id: aeat_informa
+    host: sede.agenciatributaria.gob.es
+    adapter: spain_tax.adapters.aeat_informa:AEATInformaAdapter
+    transport: httpx
+    rate_limit_rps: 4.0
+    concurrency: 6
+    seed_paths:
+      - "/Sede/ayuda/consultas-informaticas/informa.html"
+
+  # ── ICAC + AECA ─────────────────────────────────────────────────────
+  - channel_id: icac
+    host: icac.gob.es
+    adapter: spain_tax.adapters.icac:ICACAdapter
+    transport: httpx
+    rate_limit_rps: 3.0
+    concurrency: 4
+    notes: "BOICAC bulletins + resoluciones + NTA."
+
+  - channel_id: aeca
+    host: aeca.es
+    adapter: spain_tax.adapters.aeca:AECAAdapter
+    transport: httpx
+    rate_limit_rps: 2.0
+    concurrency: 2
+
+  # ── Seguridad Social ────────────────────────────────────────────────
+  - channel_id: seg_social
+    host: seg-social.es
+    adapter: spain_tax.adapters.tgss:TGSSAdapter
+    transport: httpx
+    rate_limit_rps: 3.0
+    concurrency: 4
+
+  - channel_id: sepe
+    host: sepe.es
+    adapter: spain_tax.adapters.sepe:SEPEAdapter
+    transport: httpx
+    rate_limit_rps: 3.0
+    concurrency: 4
+
+  - channel_id: itss
+    host: mites.gob.es
+    adapter: spain_tax.adapters.itss:ITSSAdapter
+    transport: httpx
+    rate_limit_rps: 3.0
+    concurrency: 4
+
+  # ── Mutualidades alternativas ───────────────────────────────────────
+  - channel_id: mut_abogacia
+    host: mutualidadabogacia.com
+    adapter: spain_tax.adapters.mut_abogacia:MutAbogaciaAdapter
+    transport: httpx
+    rate_limit_rps: 1.0
+    concurrency: 1
+
+  - channel_id: hna
+    host: hna.es
+    adapter: spain_tax.adapters.hna:HNAAdapter
+    transport: httpx
+    rate_limit_rps: 1.0
+    concurrency: 1
+
+  # ── Reguladores adyacentes ──────────────────────────────────────────
+  - channel_id: catastro
+    host: catastro.minhap.es
+    adapter: spain_tax.adapters.catastro:CatastroAdapter
+    transport: httpx
+    rate_limit_rps: 3.0
+    concurrency: 4
+
+  - channel_id: dgsjfp
+    host: dgsjfp.mjusticia.gob.es
+    adapter: spain_tax.adapters.dgsjfp:DGSJFPAdapter
+    transport: httpx
+    rate_limit_rps: 2.0
+    concurrency: 2
+
+  # ── OECD ────────────────────────────────────────────────────────────
+  - channel_id: oecd
+    host: oecd.org
+    adapter: spain_tax.adapters.oecd:OECDAdapter
+    transport: httpx
+    rate_limit_rps: 2.0
+    concurrency: 2
+
+  # ── CCAA gazettes (15 régimen común — listed compactly) ─────────────
+  - { channel_id: bocm,    host: bocm.es,                     adapter: spain_tax.adapters.ccaa.bocm:BOCMAdapter,        transport: httpx, rate_limit_rps: 3.0, concurrency: 4 }
+  - { channel_id: dogc,    host: dogc.gencat.cat,             adapter: spain_tax.adapters.ccaa.dogc:DOGCAdapter,        transport: httpx, rate_limit_rps: 3.0, concurrency: 4 }
+  - { channel_id: dogv,    host: dogv.gva.es,                 adapter: spain_tax.adapters.ccaa.dogv:DOGVAdapter,        transport: httpx, rate_limit_rps: 3.0, concurrency: 4 }
+  - { channel_id: bopa,    host: bopa.asturias.es,            adapter: spain_tax.adapters.ccaa.bopa:BOPAAdapter,        transport: httpx, rate_limit_rps: 3.0, concurrency: 4 }
+  # Remaining 13 CCAA boletines (added 2026-05-16). Adapters live in
+  # spain_tax.adapters._ccaa_generic, re-exported via subclasses.
+  - { channel_id: boja,    host: juntadeandalucia.es,         adapter: spain_tax.adapters._ccaa_generic:BOJAAdapter,    transport: httpx, rate_limit_rps: 3.0, concurrency: 4 }
+  - { channel_id: boa,     host: boa.aragon.es,               adapter: spain_tax.adapters._ccaa_generic:BOAAdapter,     transport: httpx, rate_limit_rps: 3.0, concurrency: 4 }
+  - { channel_id: boib,    host: caib.es,                     adapter: spain_tax.adapters._ccaa_generic:BOIBAdapter,    transport: httpx, rate_limit_rps: 3.0, concurrency: 4 }
+  - { channel_id: boc_can, host: gobiernodecanarias.org,      adapter: spain_tax.adapters._ccaa_generic:BOC_CANAdapter, transport: httpx, rate_limit_rps: 3.0, concurrency: 4 }
+  - { channel_id: boc_cnt, host: boc.cantabria.es,            adapter: spain_tax.adapters._ccaa_generic:BOC_CNTAdapter, transport: httpx, rate_limit_rps: 3.0, concurrency: 4 }
+  - { channel_id: bocyl,   host: bocyl.jcyl.es,               adapter: spain_tax.adapters._ccaa_generic:BOCYLAdapter,   transport: httpx, rate_limit_rps: 3.0, concurrency: 4 }
+  - { channel_id: docm,    host: docm.castillalamancha.es,    adapter: spain_tax.adapters._ccaa_generic:DOCMAdapter,    transport: httpx, rate_limit_rps: 3.0, concurrency: 4 }
+  - { channel_id: doe,     host: doe.juntaex.es,              adapter: spain_tax.adapters._ccaa_generic:DOEAdapter,     transport: httpx, rate_limit_rps: 3.0, concurrency: 4 }
+  - { channel_id: dog,     host: xunta.gal,                   adapter: spain_tax.adapters._ccaa_generic:DOGAdapter,     transport: httpx, rate_limit_rps: 3.0, concurrency: 4 }
+  - { channel_id: bor,     host: web.larioja.org,             adapter: spain_tax.adapters._ccaa_generic:BORAdapter,     transport: httpx, rate_limit_rps: 3.0, concurrency: 4 }
+  - { channel_id: borm,    host: borm.es,                     adapter: spain_tax.adapters._ccaa_generic:BORMAdapter,    transport: httpx, rate_limit_rps: 3.0, concurrency: 4 }
+  - { channel_id: bocce,   host: ceuta.es,                    adapter: spain_tax.adapters._ccaa_generic:BOCCEAdapter,   transport: httpx, rate_limit_rps: 3.0, concurrency: 4 }
+  - { channel_id: bome,    host: melilla.es,                  adapter: spain_tax.adapters._ccaa_generic:BOMEAdapter,    transport: httpx, rate_limit_rps: 3.0, concurrency: 4 }
+
+  # ── Foral gazettes ──────────────────────────────────────────────────
+  - { channel_id: botha,      host: araba.eus,                  adapter: spain_tax.adapters.foral_pv.alava:BOTHAAdapter,        transport: httpx, rate_limit_rps: 2.0, concurrency: 2 }
+  - { channel_id: bob,        host: bizkaia.eus,                adapter: spain_tax.adapters.foral_pv.bizkaia:BOBAdapter,        transport: httpx, rate_limit_rps: 2.0, concurrency: 2 }
+  - { channel_id: bog,        host: gipuzkoa.eus,               adapter: spain_tax.adapters.foral_pv.gipuzkoa:BOGAdapter,       transport: httpx, rate_limit_rps: 2.0, concurrency: 2 }
+  - { channel_id: hf_alava,   host: araba.eus,                  adapter: spain_tax.adapters.foral_pv.hf_alava:HFAlavaAdapter,   transport: httpx, rate_limit_rps: 2.0, concurrency: 2 }
+  - { channel_id: hf_bizkaia, host: bizkaia.eus,                adapter: spain_tax.adapters.foral_pv.hf_bizkaia:HFBizkaiaAdapter, transport: httpx, rate_limit_rps: 2.0, concurrency: 2 }
+  - { channel_id: hf_gipuzkoa,host: gipuzkoa.eus,               adapter: spain_tax.adapters.foral_pv.hf_gipuzkoa:HFGipuzkoaAdapter, transport: httpx, rate_limit_rps: 2.0, concurrency: 2 }
+  - { channel_id: bon,        host: navarra.es,                 adapter: spain_tax.adapters.foral_nav.bon:BONAdapter,           transport: httpx, rate_limit_rps: 2.0, concurrency: 2 }
+  - { channel_id: hf_navarra, host: hacienda.navarra.es,        adapter: spain_tax.adapters.foral_nav.hf_navarra:HFNavarraAdapter, transport: httpx, rate_limit_rps: 2.0, concurrency: 2 }

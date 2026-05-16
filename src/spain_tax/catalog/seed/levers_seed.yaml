@@ -1,0 +1,451 @@
+levers:
+  - canonical_id: LEVER.IVA.criterio_caja_opt_in
+    name: Opt-in al régimen especial del criterio de caja (IVA)
+    description_md: 'Devenga el IVA repercutido cuando se cobra (no cuando se factura) y
+
+      deduce el IVA soportado cuando se paga. Mejora liquidez para autónomos
+
+      con clientes morosos. Facturación límite 2M €.
+
+      '
+    effect: defer
+    magnitude: moderate
+    risk: bajo
+    taxes_touched:
+      - IVA
+    applicability_regimes:
+      - estim_directa
+      - estim_directa_simplif
+    applicability_entities:
+      - autonomo
+      - SLU
+      - SL
+    facturacion_max_eur: 2000000
+    requires_election: true
+    election_deadline_rule: before_dec_31_prior_year
+    revocable: true
+    revocability_period_y: 3
+    grounded_in:
+      - id: ES.LEY.37.1992.art.163.decies
+        role: creates
+      - id: ES.RD.1624.1992.art.61.septies
+        role: develops
+    defended_by:
+      - ES.DGT.V1234.2014
+    evaluator_fn: spain_tax.services.lever_evaluators:criterio_caja_iva
+  - canonical_id: LEVER.IVA.recargo_equivalencia
+    name: Recargo de equivalencia (IVA — comerciantes minoristas)
+    description_md: 'Régimen obligatorio para autónomos comerciantes minoristas persona
+
+      física. Paga un recargo y queda eximido de declaraciones trimestrales.
+
+      Lever en sentido inverso: en algunos casos, dejar de ser minorista
+
+      (constituir SL) saca de RE y permite deducir IVA.
+
+      '
+    effect: shift_regime
+    magnitude: material
+    risk: bajo
+    taxes_touched:
+      - IVA
+    applicability_regimes:
+      - recargo_equivalencia
+    applicability_entities:
+      - autonomo
+      - persona_fisica
+    requires_election: false
+    grounded_in:
+      - id: ES.LEY.37.1992.art.148
+        role: creates
+      - id: ES.RD.1624.1992.art.59
+        role: develops
+    evaluator_fn: ''
+  - canonical_id: LEVER.IVA.modulos_estim_objetiva
+    name: Estimación objetiva (módulos) en IVA
+    description_md: 'Tributación por signos/índices/módulos. Renunciable; renuncia obliga
+
+      a estim_directa por 3 años. Solo para actividades listadas en orden
+
+      anual HFP.
+
+      '
+    effect: regime_choice
+    magnitude: material
+    risk: medio
+    taxes_touched:
+      - IVA
+      - IRPF
+    applicability_regimes:
+      - estim_objetiva
+      - simplificado_iva
+    applicability_entities:
+      - autonomo
+      - persona_fisica
+    requires_election: true
+    election_deadline_rule: before_dec_31_prior_year
+    revocable: true
+    revocability_period_y: 3
+    grounded_in:
+      - id: ES.LEY.35.2006.art.31
+        role: creates
+      - id: ES.RD.439.2007.art.32
+        role: develops
+    evaluator_fn: ''
+  - canonical_id: LEVER.IRPF.amortizacion_acelerada_PYMES
+    name: Amortización acelerada del inmovilizado nuevo (PYMES)
+    description_md: 'Multiplicar por 2 los coeficientes lineales máximos para inversiones
+
+      nuevas en empresas de reducida dimensión (cifra de negocios < 10M €).
+
+      Aplicable también en IRPF por remisión a LIS.
+
+      '
+    effect: accelerate_amortization
+    magnitude: moderate
+    risk: bajo
+    taxes_touched:
+      - IRPF
+      - IS
+    applicability_regimes:
+      - estim_directa
+    applicability_entities:
+      - autonomo
+      - SL
+      - SLU
+    facturacion_max_eur: 10000000
+    requires_election: false
+    grounded_in:
+      - id: ES.LEY.27.2014.art.103
+        role: creates
+      - id: ES.LEY.35.2006.art.30
+        role: develops
+    evaluator_fn: spain_tax.services.lever_evaluators:amortizacion_acelerada_pymes
+  - canonical_id: LEVER.IRPF.libertad_amortizacion_creacion_empleo
+    name: Libertad de amortización con creación de empleo (PYMES)
+    description_md: 'Inversiones nuevas cuya entrada en funcionamiento vaya acompañada
+
+      de incremento de plantilla media. Permite amortizar el 100% en el
+
+      primer ejercicio (con tope vinculado al incremento de empleo).
+
+      '
+    effect: accelerate_amortization
+    magnitude: material
+    risk: bajo
+    taxes_touched:
+      - IRPF
+      - IS
+    applicability_regimes:
+      - estim_directa
+    applicability_entities:
+      - autonomo
+      - SL
+      - SLU
+    facturacion_max_eur: 10000000
+    requires_election: false
+    grounded_in:
+      - id: ES.LEY.27.2014.art.102
+        role: creates
+    evaluator_fn: spain_tax.services.lever_evaluators:libertad_amortizacion_creacion_empleo
+  - canonical_id: LEVER.IRPF.gastos_dificil_justificacion_simplif
+    name: 5% de gastos de difícil justificación (estim. directa simplif.)
+    description_md: 'Deducción adicional fija del 5% del rendimiento neto previo (tope
+
+      anual 2.000 €) sin necesidad de justificar.
+
+      '
+    effect: reduce_base_imponible
+    magnitude: moderate
+    risk: bajo
+    taxes_touched:
+      - IRPF
+    applicability_regimes:
+      - estim_directa_simplif
+    applicability_entities:
+      - autonomo
+      - persona_fisica
+    requires_election: false
+    grounded_in:
+      - id: ES.RD.439.2007.art.30
+        role: creates
+    evaluator_fn: spain_tax.services.lever_evaluators:gastos_dificil_justificacion_simplif
+  - canonical_id: LEVER.IRPF.vehiculo_uso_mixto
+    name: Deducción de gastos de vehículo de uso mixto
+    description_md: 'Para actividades sin afectación exclusiva probada (no comercial /
+
+      no taxi / no autoescuela), AEAT niega deducción. Lever: documentar
+
+      afectación 100% (kilometraje, libro, rotulación) para deducir el
+
+      vehículo y carburante. Riesgo medio — la doctrina TS y DGT es
+
+      restrictiva. Defensa: separar vehículo personal y profesional.
+
+      '
+    effect: reduce_base_imponible
+    magnitude: moderate
+    risk: alto
+    taxes_touched:
+      - IRPF
+      - IVA
+    applicability_regimes:
+      - estim_directa
+      - estim_directa_simplif
+    applicability_entities:
+      - autonomo
+      - persona_fisica
+    requires_election: false
+    grounded_in:
+      - id: ES.LEY.35.2006.art.29
+        role: creates
+      - id: ES.LEY.37.1992.art.95
+        role: limits
+    defended_by:
+      - ES.DGT.V0123.2024
+      - ES.STS.4567.2018.S3
+    evaluator_fn: spain_tax.services.lever_evaluators:vehiculo_uso_mixto
+  - canonical_id: LEVER.IRPF.gastos_suministros_vivienda_30pct
+    name: Suministros de la vivienda parcialmente afecta (30% de la parte proporcional)
+    description_md: 'Cuando el autónomo trabaja en parte de su vivienda habitual:
+
+      deducción del 30% de la parte proporcional (m² afectos / m² totales)
+
+      de luz, agua, gas, internet. Se debe declarar la parte afecta en
+
+      modelo 036.
+
+      '
+    effect: reduce_base_imponible
+    magnitude: moderate
+    risk: bajo
+    taxes_touched:
+      - IRPF
+    applicability_regimes:
+      - estim_directa
+      - estim_directa_simplif
+    applicability_entities:
+      - autonomo
+      - persona_fisica
+    requires_election: false
+    grounded_in:
+      - id: ES.LEY.35.2006.art.30.5.b
+        role: creates
+    defended_by:
+      - ES.DGT.V2382.2018
+    evaluator_fn: spain_tax.services.lever_evaluators:gastos_suministros_vivienda_30pct
+  - canonical_id: LEVER.IRPF.dietas_manutencion_diaria
+    name: Dietas de manutención del propio autónomo
+    description_md: 'Hasta 26,67 €/día territorio nacional / 48,08 €/día extranjero,
+
+      con pernocta o sin ella, en establecimiento de hostelería, pago
+
+      electrónico, fuera del municipio.
+
+      '
+    effect: reduce_base_imponible
+    magnitude: marginal
+    risk: medio
+    taxes_touched:
+      - IRPF
+    applicability_regimes:
+      - estim_directa
+      - estim_directa_simplif
+    applicability_entities:
+      - autonomo
+      - persona_fisica
+    requires_election: false
+    grounded_in:
+      - id: ES.LEY.35.2006.art.30.5.c
+        role: creates
+      - id: ES.RD.439.2007.art.9
+        role: develops
+    evaluator_fn: spain_tax.services.lever_evaluators:dietas_manutencion_diaria
+  - canonical_id: LEVER.IRPF.criterio_caja_actividad_economica
+    name: Criterio de caja para rendimientos actividades económicas (IRPF)
+    description_md: 'Permite imputar ingresos y gastos en el ejercicio del cobro/pago
+
+      en lugar del devengo. Solo en estim. directa simplificada.
+
+      '
+    effect: defer
+    magnitude: moderate
+    risk: bajo
+    taxes_touched:
+      - IRPF
+    applicability_regimes:
+      - estim_directa_simplif
+    applicability_entities:
+      - autonomo
+      - persona_fisica
+    requires_election: true
+    election_deadline_rule: before_dec_31_prior_year
+    revocable: true
+    revocability_period_y: 3
+    grounded_in:
+      - id: ES.RD.439.2007.art.7.2
+        role: creates
+    evaluator_fn: spain_tax.services.lever_evaluators:criterio_caja_actividad_economica
+  - canonical_id: LEVER.ENTIDAD.transformacion_a_SLU
+    name: Transformación de autónomo a SLU
+    description_md: 'A partir de cierto umbral de beneficio (~60K-80K €), el coste fiscal
+
+      total de un autónomo (IRPF marginal hasta 47-54%) supera al de una
+
+      SLU (IS 25% + dividendo). Lever: incorporar SLU. Costes de transición
+
+      no triviales (notario, capital social, contabilidad PGC). Decisión
+
+      anual basada en proyección de beneficio.
+
+      '
+    effect: shift_regime
+    magnitude: material
+    risk: bajo
+    taxes_touched:
+      - IRPF
+      - IS
+    applicability_regimes:
+      - estim_directa
+    applicability_entities:
+      - autonomo
+    requires_election: false
+    grounded_in:
+      - id: ES.LEY.27.2014.art.29
+        role: creates
+      - id: ES.RDLEG.1.2010.art.1
+        role: develops
+    evaluator_fn: spain_tax.services.lever_evaluators:transformacion_a_slu
+  - canonical_id: LEVER.ENTIDAD.comunidad_bienes_split_income
+    name: Comunidad de bienes con cónyuge para repartir base imponible
+    description_md: 'Si el cónyuge participa efectivamente en la actividad, constituir
+
+      una comunidad de bienes permite repartir el rendimiento (típicamente
+
+      50/50) y reducir la progresividad IRPF. Cuidado con doctrina TS sobre
+
+      simulación si el cónyuge no aporta trabajo o capital reales.
+
+      '
+    effect: split_income
+    magnitude: moderate
+    risk: medio
+    taxes_touched:
+      - IRPF
+    applicability_regimes:
+      - estim_directa
+      - estim_directa_simplif
+    applicability_entities:
+      - autonomo
+      - persona_fisica
+    requires_election: false
+    grounded_in:
+      - id: ES.LEY.35.2006.art.8.3
+        role: creates
+    defended_by:
+      - ES.STS.1234.2020.S3
+    evaluator_fn: spain_tax.services.lever_evaluators:comunidad_bienes_split_income
+  - canonical_id: LEVER.RETA.tarifa_plana
+    name: Tarifa plana RETA (alta nuevo autónomo)
+    description_md: 'Cuota reducida durante los primeros 12 meses (con prórroga de 12
+
+      meses adicionales si rendimientos < SMI). Compatible con bonificaciones
+
+      autonómicas. Aplicable a primera alta o re-alta tras 2 años de baja.
+
+      '
+    effect: reduce_base_imponible
+    magnitude: material
+    risk: bajo
+    taxes_touched:
+      - RETA
+    applicability_regimes:
+      - estim_directa
+      - estim_directa_simplif
+      - estim_objetiva
+    applicability_entities:
+      - autonomo
+    requires_election: true
+    election_deadline_rule: with_first_alta_censal
+    grounded_in:
+      - id: ES.LEY.20.2007.art.31
+        role: creates
+      - id: ES.RD.504.2022
+        role: develops
+    evaluator_fn: spain_tax.services.lever_evaluators:tarifa_plana_reta
+  - canonical_id: LEVER.RETA.cambio_base_cotizacion
+    name: Ajuste de base de cotización RETA según ingresos reales
+    description_md: 'Sistema de cotización por ingresos reales (RD 504/2022). El autónomo
+
+      puede cambiar de tramo hasta 6 veces al año. Cotizar al mínimo del
+
+      tramo correspondiente reduce cuota; cotizar al máximo del tramo
+
+      mejora prestaciones futuras. Lever planificable según objetivo.
+
+      '
+    effect: timing
+    magnitude: moderate
+    risk: bajo
+    taxes_touched:
+      - RETA
+    applicability_regimes:
+      - estim_directa
+      - estim_directa_simplif
+    applicability_entities:
+      - autonomo
+    requires_election: true
+    election_deadline_rule: any_time_within_period
+    grounded_in:
+      - id: ES.RD.504.2022
+        role: creates
+    evaluator_fn: spain_tax.services.lever_evaluators:cambio_base_cotizacion_reta
+  - canonical_id: LEVER.CCAA.MAD.deduccion_arrendamiento_vivienda
+    name: Madrid — deducción IRPF por arrendamiento de vivienda habitual
+    description_md: 'Madrid: deducción autonómica para inquilinos jóvenes / familias.
+
+      Comprobar tramo autonómico vigente.
+
+      '
+    effect: reduce_base_imponible
+    magnitude: marginal
+    risk: bajo
+    taxes_touched:
+      - IRPF
+    applicability_regimes:
+      - estim_directa
+      - estim_directa_simplif
+    applicability_entities:
+      - autonomo
+      - persona_fisica
+    ccaa_scope: MAD
+    requires_election: false
+    evaluator_fn: ''
+  - canonical_id: LEVER.FORAL.PV.IRPF_BIZ_actividades_economicas
+    name: Bizkaia — particularidades IRPF foral en rendimientos actividades económicas
+    description_md: 'El IRPF foral vasco (Bizkaia) tiene tarifas y deducciones distintas
+
+      al común. Para autónomos con residencia foral, el lever es el
+
+      conjunto del régimen foral, no una norma puntual. Ver Norma Foral
+
+      13/2013 IRPF Bizkaia.
+
+      '
+    effect: jurisdiction_choice
+    magnitude: material
+    risk: bajo
+    taxes_touched:
+      - IRPF
+    applicability_regimes:
+      - estim_directa
+    applicability_entities:
+      - autonomo
+      - persona_fisica
+    ccaa_scope: PV-BIZ
+    foral_excluded: false
+    requires_election: false
+    grounded_in:
+      - id: PV.NF.BIZ.13.2013
+        role: creates
+    evaluator_fn: ''

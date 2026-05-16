@@ -1,0 +1,203 @@
+# ──────────────────────────────────────────────────────────────────────
+# Seed catalog for the OpenClaw-style PDF crawler.
+#
+# Each seed is one entry-point URL. The agent fetches it, extracts PDF
+# links + hub-page links (within max_depth hops), LLM-classifies each
+# PDF candidate, downloads passing ones, and uploads to GCS.
+#
+# `domain_whitelist` is enforced — links to anything else are dropped.
+# That's the safety boundary: this agent only crawls Spanish gov tax
+# sources, never wanders off to commentary blogs / news / Twitter.
+# ──────────────────────────────────────────────────────────────────────
+
+domain_whitelist:
+  # AEAT
+  - sede.agenciatributaria.gob.es
+  - www.agenciatributaria.gob.es
+  - www.agenciatributaria.es
+  - www2.agenciatributaria.gob.es
+  # Ministerio de Hacienda + DGT + TEAC + DGSyFP
+  - www.hacienda.gob.es
+  - serviciostelematicosext.hacienda.gob.es
+  - petete.tributos.hacienda.gob.es
+  # BOE (cross-discovery only — adapter handles HTML)
+  - www.boe.es
+  # ICAC
+  - www.icac.gob.es
+  # Seguridad Social + ITSS
+  - www.seg-social.es
+  - sede.seg-social.gob.es
+  - www.mites.gob.es
+  # Tribunales
+  - www.poderjudicial.es
+  - www.tribunalconstitucional.es
+  # Forales — País Vasco
+  - www.bizkaia.eus
+  - apps.araba.eus
+  - web.araba.eus
+  - www.gipuzkoa.eus
+  - egoitza.gipuzkoa.eus
+  # Navarra
+  - hacienda.navarra.es
+  - www.navarra.es
+  # CCAA principales
+  - www.comunidad.madrid
+  - portal.minhap.gob.es
+  - atc.gencat.cat
+  - tributs.gencat.cat
+  - atv.gva.es
+  - hacienda.gob.es
+  - juntadeandalucia.es
+  - www.juntadeandalucia.es
+
+tiers:
+
+  # ════════════════════════════════════════════════════════════════════
+  #  TIER 1 — core state-level (highest yield)
+  # ════════════════════════════════════════════════════════════════════
+  - tier: 1
+    label: "AEAT Manuales prácticos"
+    expected_pdfs: 25
+    seeds:
+      - url: https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos.html
+        max_depth: 2
+        notes: "Annual Manuales IRPF / IVA / IS / Patrimonio. Hub page → tax-PDF leaves."
+
+  - tier: 1
+    label: "AEAT Folletos informativos"
+    expected_pdfs: 50
+    seeds:
+      - url: https://sede.agenciatributaria.gob.es/Sede/ayuda/manuales-videos-folletos.html
+        max_depth: 3
+        notes: "Same hub, deeper crawl picks up the per-régimen folletos."
+
+  - tier: 1
+    label: "ICAC publicaciones BOICAC archive"
+    expected_pdfs: 700
+    seeds:
+      - url: https://www.icac.gob.es/contabilidad/consultas-boicac
+        max_depth: 2
+      - url: https://www.icac.gob.es/publicaciones-boicac
+        max_depth: 3
+        notes: "Full BOICAC 1-145 archive. Already partially covered by ICAC adapter (last 30); this picks up the rest."
+
+  - tier: 1
+    label: "ICAC Resoluciones"
+    expected_pdfs: 30
+    seeds:
+      - url: https://www.icac.gob.es/normativa/contabilidad/resoluciones-icac
+        max_depth: 2
+
+  - tier: 1
+    label: "DGT Memoria anual"
+    expected_pdfs: 15
+    seeds:
+      - url: https://www.hacienda.gob.es/es-ES/Areas%20Tematicas/Impuestos/Direccion%20General%20de%20Tributos/Paginas/Memorias.aspx
+        max_depth: 3
+        notes: "Annual ~200-page PDF compendium with selected DGT vinculantes consultas. Better than scraping petete."
+
+  - tier: 1
+    label: "TEAC Memoria anual"
+    expected_pdfs: 12
+    seeds:
+      - url: https://www.hacienda.gob.es/es-ES/Areas%20Tematicas/Impuestos/TEAC/Paginas/Memoria-TEAC.aspx
+        max_depth: 3
+        notes: "Annual TEAC compendium with selected resoluciones."
+
+  - tier: 1
+    label: "Hacienda Plan Anual de Control Tributario"
+    expected_pdfs: 8
+    seeds:
+      - url: https://www.hacienda.gob.es/es-ES/Areas%20Tematicas/Impuestos/Direccion%20General%20de%20Tributos/Paginas/PlanControlTributario.aspx
+        max_depth: 2
+
+  # ════════════════════════════════════════════════════════════════════
+  #  TIER 2 — Seg.Social autónomo (RETA)
+  # ════════════════════════════════════════════════════════════════════
+  - tier: 2
+    label: "TGSS — Manual del autónomo RETA"
+    expected_pdfs: 20
+    seeds:
+      - url: https://www.seg-social.es/wps/portal/wss/internet/Trabajadores/Afiliacion/RegimenesQuienesIncluidos/RegimenEspecialAutonomos
+        max_depth: 3
+        notes: "Cotización por ingresos reales (RD 504/2022) operational guides + tarifa plana folletos."
+
+  - tier: 2
+    label: "TGSS — Folletos cotización + prestaciones"
+    expected_pdfs: 15
+    seeds:
+      - url: https://www.seg-social.es/wps/portal/wss/internet/Trabajadores/CotizacionRecaudacionTrabajadores
+        max_depth: 3
+      - url: https://www.seg-social.es/wps/portal/wss/internet/Trabajadores/PrestacionesPensionesTrabajadores
+        max_depth: 3
+
+  - tier: 2
+    label: "ITSS — Criterios técnicos"
+    expected_pdfs: 12
+    seeds:
+      - url: https://www.mites.gob.es/itss/web/Atencion_al_Ciudadano/CRITERIOS_TECNICOS/index.html
+        max_depth: 2
+        notes: "Criterios técnicos sobre falso autónomo, TRADE, formación, etc."
+
+  # ════════════════════════════════════════════════════════════════════
+  #  TIER 3 — CCAA + Foral (regional tax variation)
+  # ════════════════════════════════════════════════════════════════════
+  - tier: 3
+    label: "Madrid — Portal Tributario"
+    expected_pdfs: 8
+    seeds:
+      - url: https://www.comunidad.madrid/servicios/administracion-electronica-puntos-acceso-electronico/portal-tributario
+        max_depth: 3
+
+  - tier: 3
+    label: "Cataluña — ATC"
+    expected_pdfs: 8
+    seeds:
+      - url: https://atc.gencat.cat/ca/inici/
+        max_depth: 3
+      - url: https://tributs.gencat.cat/ca/inici/
+        max_depth: 3
+
+  - tier: 3
+    label: "Comunidad Valenciana — ATV"
+    expected_pdfs: 8
+    seeds:
+      - url: https://atv.gva.es/es/
+        max_depth: 3
+
+  - tier: 3
+    label: "Andalucía — Junta"
+    expected_pdfs: 8
+    seeds:
+      - url: https://www.juntadeandalucia.es/temas/empresas/agencia-tributaria.html
+        max_depth: 3
+
+  - tier: 3
+    label: "Foral PV — Bizkaia"
+    expected_pdfs: 12
+    seeds:
+      - url: https://www.bizkaia.eus/ogasuna/
+        max_depth: 3
+        notes: "Independent foral tax code — Norma Foral, reglamentos, modelos."
+
+  - tier: 3
+    label: "Foral PV — Gipuzkoa"
+    expected_pdfs: 12
+    seeds:
+      - url: https://www.gipuzkoa.eus/oficina-virtual
+        max_depth: 3
+
+  - tier: 3
+    label: "Foral PV — Álava"
+    expected_pdfs: 12
+    seeds:
+      - url: https://web.araba.eus/es/hacienda
+        max_depth: 3
+
+  - tier: 3
+    label: "Foral Navarra"
+    expected_pdfs: 12
+    seeds:
+      - url: https://hacienda.navarra.es/
+        max_depth: 3
+        notes: "Independent foral tax code — Convenio Económico Estado-Navarra."

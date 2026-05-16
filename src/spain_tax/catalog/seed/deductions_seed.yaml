@@ -1,0 +1,1117 @@
+# Canonical :Deduction ontology — hand-curated bedrock for the autónomo
+# tax landscape in Spain. The LLM enrichment pass (build_ontology_graph)
+# loads these as seeds, then fills in current-year details (amounts,
+# percentages, refined citations) by reading AEAT Manuales for the
+# applicable period. NEW deductions the LLM discovers in the Manual are
+# emitted alongside, never overwriting these.
+#
+# Editing rules:
+#   - canonical_id is the primary key — never change once published.
+#   - `defaults` are the current-year values the LLM may update.
+#   - `formula_template` is a parameterised shape; the LLM fills it.
+#   - `keywords_es` drives lexical retrieval (per-chunk candidate match).
+#   - `requires_attributes` lists ONLY slugs in deduction_validators._KNOWN_TAXPAYER_ATTRIBUTES.
+#
+# Source priority for verifying values:
+#   1. AEAT Manual Práctico Renta 2024 (estatal IRPF)
+#   2. AEAT Manual Práctico IVA 2024 (IVA)
+#   3. AEAT Manual Práctico Sociedades 2024 (IS)
+#   4. AEAT Manuales CCAA per region (autonómicas)
+
+seed_version: "1.2026-05-16"
+period_year_assumed: 2024
+
+deductions:
+
+# ───────────────────────────────────────────────────────────────────────
+# IRPF — Estatal — Cuota
+# ───────────────────────────────────────────────────────────────────────
+  - canonical_id: Deduction.IRPF.Cuota.Estatal.maternidad
+    name: Deducción por maternidad
+    tax: IRPF
+    scope: cuota_liquida
+    formula_type: flat
+    formula_template:
+      type: flat
+      flat_amount: 1200            # €/año por hijo
+      cap_rule: "limited to social-security contributions"
+    description_es_template: >-
+      Mujeres trabajadoras con hijos menores de 3 años: deducción de
+      €{flat_amount} anuales por hijo, abonable mensualmente. Tope:
+      contribuciones a la Seguridad Social.
+    citation_anchors:
+      - ES.LEY.35.2006.art.81
+    regime_scope: []
+    entity_scope: [persona_fisica, autonomo]
+    ccaa_scope: ["*"]
+    requires_attributes:
+      [descendants_under_3_count, civil_status, regimen_irpf]
+    keywords_es:
+      [maternidad, mujeres trabajadoras, menores de tres anos, deduccion madres]
+
+  - canonical_id: Deduction.IRPF.Cuota.Estatal.familia_numerosa
+    name: Deducción por familia numerosa
+    tax: IRPF
+    scope: cuota_liquida
+    formula_type: tiered
+    formula_template:
+      type: tiered
+      tiers:
+        - category: 1   # general
+          flat_amount: 1200
+        - category: 2   # especial
+          flat_amount: 2400
+      cap_rule: "limited to total contributions"
+    description_es_template: >-
+      Deducción por familia numerosa: €1.200/año (general) o €2.400/año
+      (especial). Abonable mensualmente. Compatible con la deducción por
+      ascendiente o descendiente con discapacidad.
+    citation_anchors:
+      - ES.LEY.35.2006.art.81.bis
+    regime_scope: []
+    entity_scope: [persona_fisica, autonomo]
+    ccaa_scope: ["*"]
+    requires_attributes:
+      [family_numerosa_category, descendants_count, civil_status]
+    keywords_es: [familia numerosa, titulo de familia numerosa, deduccion familia]
+
+  - canonical_id: Deduction.IRPF.Cuota.Estatal.descendiente_discapacidad
+    name: Deducción por descendiente con discapacidad a cargo
+    tax: IRPF
+    scope: cuota_liquida
+    formula_type: flat
+    formula_template:
+      type: flat
+      flat_amount: 1200
+      per_unit: descendiente_con_discapacidad
+    description_es_template: >-
+      Deducción de €{flat_amount}/año por cada descendiente con
+      discapacidad reconocida ≥33% que conviva y no obtenga rentas anuales
+      > 8.000€. Abonable mensualmente.
+    citation_anchors:
+      - ES.LEY.35.2006.art.81.bis
+    regime_scope: []
+    entity_scope: [persona_fisica, autonomo]
+    ccaa_scope: ["*"]
+    requires_attributes: [descendants_with_disability_count]
+    keywords_es: [descendiente con discapacidad, hijos discapacitados, deduccion discapacidad]
+
+  - canonical_id: Deduction.IRPF.Cuota.Estatal.ascendiente_discapacidad
+    name: Deducción por ascendiente con discapacidad a cargo
+    tax: IRPF
+    scope: cuota_liquida
+    formula_type: flat
+    formula_template:
+      type: flat
+      flat_amount: 1200
+      per_unit: ascendiente_con_discapacidad
+    description_es_template: >-
+      Deducción de €{flat_amount}/año por cada ascendiente con
+      discapacidad reconocida ≥33% que conviva con el contribuyente y
+      no obtenga rentas > 8.000€.
+    citation_anchors:
+      - ES.LEY.35.2006.art.81.bis
+    regime_scope: []
+    entity_scope: [persona_fisica, autonomo]
+    ccaa_scope: ["*"]
+    requires_attributes:
+      [ascendants_with_disability_count, ascendants_in_household_count]
+    keywords_es: [ascendiente con discapacidad, padres discapacitados]
+
+  - canonical_id: Deduction.IRPF.Cuota.Estatal.donativos
+    name: Deducciones por donativos a entidades sin fines lucrativos (L. 49/2002)
+    tax: IRPF
+    scope: cuota_integra
+    formula_type: tiered
+    formula_template:
+      type: tiered
+      tiers:
+        - bracket_to_eur: 250
+          percent: 80              # primeros 250€ (vigente 2024+)
+        - bracket_from_eur: 250
+          percent: 40              # resto
+        - recurrence_bonus_percent: 5   # +5pp si 3 años seguidos al mismo
+      cap_rule: "10% base liquidable"
+    description_es_template: >-
+      Donativos a fundaciones, ONG y entidades acogidas a la L. 49/2002.
+      Tramo 1 (hasta €250): 80%. Resto: 40%. +5pp si se mantienen las
+      mismas o mayores aportaciones a la misma entidad tres ejercicios.
+      Tope: 10% base liquidable.
+    citation_anchors:
+      - ES.LEY.49.2002.art.19
+      - ES.LEY.35.2006.art.68
+    regime_scope: []
+    entity_scope: [persona_fisica, autonomo]
+    ccaa_scope: ["*"]
+    requires_attributes: [donativo_acreditado_eur, donativo_recipient_type]
+    keywords_es: [donativos, donaciones, mecenazgo, entidades sin fines lucrativos]
+
+  - canonical_id: Deduction.IRPF.Cuota.Estatal.inversion_empresa_nueva
+    name: Deducción por inversión en empresas de nueva o reciente creación
+    tax: IRPF
+    scope: cuota_integra
+    formula_type: cap
+    formula_template:
+      type: cap
+      percent: 50                 # 50% desde 2023; 30% antes
+      cap_eur: 100000             # base máxima 100.000€/año
+      effective_cap_deducible_eur: 50000
+    description_es_template: >-
+      Suscripción de acciones/participaciones en empresas nuevas o de
+      reciente creación: deducción del {percent}% de la inversión,
+      con base máxima de €{cap_eur}. Requisitos: participación <40%,
+      empresa <5 años, actividad económica real, mantener 3 a 12 años.
+    citation_anchors:
+      - ES.LEY.35.2006.art.68.1
+    regime_scope: []
+    entity_scope: [persona_fisica, autonomo]
+    ccaa_scope: ["*"]
+    requires_attributes: [inversion_empresa_nueva_eur]
+    keywords_es: [empresa nueva creacion, startup, business angel, suscripcion participaciones]
+
+  - canonical_id: Deduction.IRPF.Cuota.Estatal.doble_imposicion_internacional
+    name: Deducción por doble imposición internacional
+    tax: IRPF
+    scope: cuota_integra
+    formula_type: percent
+    formula_template:
+      type: percent
+      rule: "min(impuesto extranjero pagado, IRPF correspondiente a la renta extranjera)"
+    description_es_template: >-
+      Deduce el menor de: (a) el impuesto análogo pagado en el extranjero
+      sobre rentas obtenidas allí, o (b) la parte de cuota íntegra de IRPF
+      que corresponda proporcionalmente a esas rentas.
+    citation_anchors:
+      - ES.LEY.35.2006.art.80
+    regime_scope: []
+    entity_scope: [persona_fisica, autonomo]
+    ccaa_scope: ["*"]
+    requires_attributes: [double_taxation_paid_eur, expat_status]
+    keywords_es: [doble imposicion internacional, impuesto extranjero, rentas extranjero]
+
+  - canonical_id: Deduction.IRPF.Cuota.Estatal.vivienda_habitual_transitoria
+    name: Deducción por inversión en vivienda habitual (régimen transitorio)
+    tax: IRPF
+    scope: cuota_integra
+    formula_type: cap
+    formula_template:
+      type: cap
+      percent: 15
+      cap_eur: 9040
+    description_es_template: >-
+      Régimen transitorio para quienes adquirieron antes del 01/01/2013:
+      15% de las cantidades satisfechas (capital + intereses) con base
+      máxima de €{cap_eur} anuales.
+    citation_anchors:
+      - ES.LEY.35.2006.disp.trans.18ª
+    regime_scope: []
+    entity_scope: [persona_fisica, autonomo]
+    ccaa_scope: ["*"]
+    requires_attributes: [vivienda_habitual_cadastral_ref]
+    keywords_es: [vivienda habitual, hipoteca pre-2013, regimen transitorio vivienda]
+
+  - canonical_id: Deduction.IRPF.Cuota.Estatal.alquiler_vivienda_transitoria
+    name: Deducción por alquiler vivienda habitual (régimen transitorio)
+    tax: IRPF
+    scope: cuota_integra
+    formula_type: cap
+    formula_template:
+      type: cap
+      percent: 10.05
+      cap_eur: 9040
+      income_phaseout_eur: 24107.20
+    description_es_template: >-
+      Régimen transitorio para contratos anteriores al 01/01/2015: 10,05%
+      de las cantidades pagadas, hasta base de €{cap_eur}, con
+      reducción progresiva si BI > €17.707,20 hasta extinción en
+      €{income_phaseout_eur}.
+    citation_anchors:
+      - ES.LEY.35.2006.disp.trans.15ª
+    regime_scope: []
+    entity_scope: [persona_fisica, autonomo]
+    ccaa_scope: ["*"]
+    requires_attributes:
+      [is_renting_vivienda_habitual, rent_eur_annual]
+    keywords_es: [alquiler vivienda habitual, arrendamiento vivienda, regimen transitorio alquiler]
+
+  - canonical_id: Deduction.IRPF.Cuota.Estatal.obras_eficiencia_energetica
+    name: Deducción por obras de mejora de la eficiencia energética en viviendas
+    tax: IRPF
+    scope: cuota_integra
+    formula_type: tiered
+    formula_template:
+      type: tiered
+      tiers:
+        - tipo: reduccion_demanda_calefaccion_7pct
+          percent: 20
+          cap_eur: 5000
+        - tipo: reduccion_consumo_energia_primaria_30pct
+          percent: 40
+          cap_eur: 7500
+        - tipo: rehabilitacion_energetica_edificio
+          percent: 60
+          cap_eur: 5000
+          cap_acumulado_eur: 15000
+    description_es_template: >-
+      Tres modalidades: 20% (demanda calefacción/refrigeración –7%),
+      40% (consumo energía primaria –30%) y 60% (rehabilitación energética
+      edificio). Cada una con su tope.
+    citation_anchors:
+      - ES.LEY.35.2006.disp.adic.50ª
+    regime_scope: []
+    entity_scope: [persona_fisica, autonomo]
+    ccaa_scope: ["*"]
+    requires_attributes: [vivienda_habitual_cadastral_ref]
+    keywords_es: [eficiencia energetica, obras vivienda, rehabilitacion energetica, calefaccion refrigeracion]
+
+  - canonical_id: Deduction.IRPF.Cuota.Estatal.vehiculo_electrico
+    name: Deducción por adquisición de vehículo eléctrico enchufable
+    tax: IRPF
+    scope: cuota_integra
+    formula_type: cap
+    formula_template:
+      type: cap
+      percent: 15
+      cap_eur: 20000
+    description_es_template: >-
+      15% del valor de adquisición (base máxima €{cap_eur}) por la compra
+      de un vehículo eléctrico nuevo enchufable o de pila de combustible,
+      no afecto a actividad económica. Vigencia 2023-2024.
+    citation_anchors:
+      - ES.LEY.35.2006.disp.adic.58ª
+    regime_scope: []
+    entity_scope: [persona_fisica, autonomo]
+    ccaa_scope: ["*"]
+    requires_attributes: []
+    keywords_es: [vehiculo electrico, coche electrico, enchufable, pila combustible]
+
+  - canonical_id: Deduction.IRPF.Cuota.Estatal.punto_recarga_vehiculo_electrico
+    name: Deducción por instalación de puntos de recarga de vehículos eléctricos
+    tax: IRPF
+    scope: cuota_integra
+    formula_type: cap
+    formula_template:
+      type: cap
+      percent: 15
+      cap_eur: 4000
+    description_es_template: >-
+      15% del coste de instalación de un punto de recarga en inmueble
+      propio, no afecto a actividad económica. Base máxima €{cap_eur}.
+    citation_anchors:
+      - ES.LEY.35.2006.disp.adic.58ª
+    regime_scope: []
+    entity_scope: [persona_fisica, autonomo]
+    ccaa_scope: ["*"]
+    requires_attributes: []
+    keywords_es: [punto recarga, instalacion electrica, recarga coche electrico]
+
+# ───────────────────────────────────────────────────────────────────────
+# IRPF — Base — Reducciones
+# ───────────────────────────────────────────────────────────────────────
+  - canonical_id: Deduction.IRPF.Base.Estatal.plan_pensiones
+    name: Reducción por aportaciones a planes de pensiones individuales
+    tax: IRPF
+    scope: base_liquidable
+    formula_type: cap
+    formula_template:
+      type: cap
+      percent: 100               # hard cap: 100% of contribution up to cap_eur
+      cap_eur: 1500              # individual desde 2022
+      cap_total_with_empresarial_eur: 10000
+      base_fact: plan_pensiones_contribution_eur
+    description_es_template: >-
+      Reducción de base imponible por aportaciones individuales a planes
+      de pensiones: máximo €{cap_eur}/año. Combinable con aportaciones
+      empresariales hasta €{cap_total_with_empresarial_eur}.
+    citation_anchors:
+      - ES.LEY.35.2006.art.52
+    regime_scope: []
+    entity_scope: [persona_fisica, autonomo]
+    ccaa_scope: ["*"]
+    requires_attributes: [plan_pensiones_contribution_eur]
+    keywords_es: [planes pensiones, plan de pension, aportaciones jubilacion, prevision social]
+
+  - canonical_id: Deduction.IRPF.Base.Estatal.mutualidad_alternativa_reta
+    name: Reducción por aportaciones a Mutualidad alternativa al RETA
+    tax: IRPF
+    scope: base_liquidable
+    formula_type: cap
+    formula_template:
+      type: cap
+      cap_pct_rendimientos_neto: 30
+      cap_eur: 15000
+    description_es_template: >-
+      Autónomos con Mutualidad alternativa al RETA (abogados, médicos,
+      arquitectos…): aportaciones reducen base hasta el 30% del rendimiento
+      neto, máximo €{cap_eur}/año.
+    citation_anchors:
+      - ES.LEY.35.2006.art.51.2
+    regime_scope: [reta]
+    entity_scope: [autonomo]
+    ccaa_scope: ["*"]
+    requires_attributes: []
+    keywords_es: [mutualidad alternativa reta, mutualistas, abogados arquitectos]
+
+  - canonical_id: Deduction.IRPF.Base.Estatal.pension_compensatoria
+    name: Reducción por pensión compensatoria al cónyuge
+    tax: IRPF
+    scope: base_liquidable
+    formula_type: percent_of_bi
+    formula_template:
+      type: percent_of_bi
+      rule: "íntegro de la pensión satisfecha"
+    description_es_template: >-
+      Las pensiones compensatorias satisfechas al cónyuge por decisión
+      judicial reducen la base imponible general.
+    citation_anchors:
+      - ES.LEY.35.2006.art.55
+    regime_scope: []
+    entity_scope: [persona_fisica, autonomo]
+    ccaa_scope: ["*"]
+    requires_attributes: [civil_status]
+    keywords_es: [pension compensatoria, divorcio, separacion, alimentos hijos]
+
+  - canonical_id: Deduction.IRPF.Base.Estatal.aportaciones_personas_discapacidad
+    name: Reducción por aportaciones a sistemas de previsión social de discapacitados
+    tax: IRPF
+    scope: base_liquidable
+    formula_type: tiered
+    formula_template:
+      type: tiered
+      tiers:
+        - quien_aporta: discapacitado
+          cap_eur: 24250
+        - quien_aporta: parientes
+          cap_eur: 10000
+        - cap_total_eur: 24250
+    description_es_template: >-
+      Aportaciones a planes de pensiones de personas con discapacidad:
+      hasta €24.250 (titular) y €10.000 (parientes), con tope global
+      conjunto de €24.250.
+    citation_anchors:
+      - ES.LEY.35.2006.art.53
+    regime_scope: []
+    entity_scope: [persona_fisica]
+    ccaa_scope: ["*"]
+    requires_attributes: [is_disabled, disability_pct]
+    keywords_es: [previsionsocial discapacidad, plan pension discapacitado]
+
+# ───────────────────────────────────────────────────────────────────────
+# IRPF — Rendimientos Actividad Económica (autónomo-específico)
+# ───────────────────────────────────────────────────────────────────────
+  - canonical_id: Deduction.IRPF.Actividad.Estatal.gastos_dificil_justificacion
+    name: Gastos de difícil justificación (estimación directa simplificada)
+    tax: IRPF
+    scope: base_imponible
+    formula_type: cap
+    formula_template:
+      type: cap
+      percent: 7              # 7% desde 2023 (antes 5%)
+      cap_eur: 2000
+    description_es_template: >-
+      En estimación directa simplificada: 7% del rendimiento neto
+      previo (ingresos − gastos deducibles), con tope absoluto de
+      €{cap_eur}/año, como gastos de difícil justificación.
+    citation_anchors:
+      - ES.LEY.35.2006.art.30
+      - ES.RD.439.2007.art.30
+    regime_scope: [estim_directa_simplif]
+    entity_scope: [autonomo]
+    ccaa_scope: ["*"]
+    requires_attributes: [regimen_irpf, facturacion_anual_eur]
+    keywords_es: [gastos dificil justificacion, estimacion directa simplificada, 7 por ciento, gastos provisionales]
+
+  - canonical_id: Deduction.IRPF.Actividad.Estatal.reduccion_inicio_actividad
+    name: Reducción del rendimiento neto por inicio de actividad económica
+    tax: IRPF
+    scope: base_imponible
+    formula_type: percent
+    formula_template:
+      type: percent
+      percent: 20
+      duration_years: 2
+      cap_eur: 100000          # rendimiento neto sobre el que se aplica
+    description_es_template: >-
+      Autónomos que inician una nueva actividad económica: reducción
+      del 20% del rendimiento neto positivo durante los dos primeros
+      ejercicios con rendimiento positivo. Tope rendimiento neto
+      €{cap_eur}.
+    citation_anchors:
+      - ES.LEY.35.2006.art.32.3
+    regime_scope: [estim_directa, estim_directa_simplif]
+    entity_scope: [autonomo]
+    ccaa_scope: ["*"]
+    requires_attributes: [regimen_irpf]
+    keywords_es: [inicio actividad, nuevo autonomo, reduccion 20 por ciento inicio]
+
+  - canonical_id: Deduction.IRPF.Actividad.Estatal.vivienda_afecta_suministros
+    name: Suministros vivienda parcialmente afecta a la actividad
+    tax: IRPF
+    scope: base_imponible
+    formula_type: percent
+    formula_template:
+      type: percent
+      percent: 30              # del % de la vivienda afecta
+      base: "(suministros: luz, agua, gas, internet) × pct_vivienda_afecta × 30%"
+    description_es_template: >-
+      Cuando la vivienda habitual está parcialmente afecta a la actividad:
+      30% del coste de suministros (luz, agua, gas, internet) proporcional
+      a los metros cuadrados afectos.
+    citation_anchors:
+      - ES.LEY.35.2006.art.30.2.5ª.b
+    regime_scope: [estim_directa, estim_directa_simplif]
+    entity_scope: [autonomo]
+    ccaa_scope: ["*"]
+    requires_attributes:
+      [uses_vivienda_for_actividad, vivienda_habitual_cadastral_ref]
+    keywords_es: [vivienda afecta, suministros autonomo, luz agua gas internet teletrabajo]
+
+  - canonical_id: Deduction.IRPF.Actividad.Estatal.gastos_manutencion
+    name: Gastos de manutención del propio contribuyente
+    tax: IRPF
+    scope: base_imponible
+    formula_type: cap
+    formula_template:
+      type: cap
+      percent: 100               # 100% deductible up to daily cap
+      cap_eur: 26.67             # per-day national-no-pernocta proxy (annual proxy via days_traveled)
+      cap_eur_dia_nacional: 26.67
+      cap_eur_dia_extranjero: 48.08
+      cap_eur_dia_nacional_pernocta: 53.34
+      cap_eur_dia_extranjero_pernocta: 91.35
+      requires: [factura_electronica, pago_medio_electronico]
+    description_es_template: >-
+      Gastos de manutención del autónomo en restaurantes/hoteles
+      durante desplazamientos: deducibles con topes diarios (26,67 /
+      48,08 / 53,34 / 91,35€ según nacional/extranjero, con/sin pernocta).
+      Exige factura + pago electrónico.
+    citation_anchors:
+      - ES.LEY.35.2006.art.30.2.5ª.c
+    regime_scope: [estim_directa, estim_directa_simplif]
+    entity_scope: [autonomo]
+    ccaa_scope: ["*"]
+    requires_attributes: []
+    keywords_es: [manutencion, dietas, restaurantes, hoteles, desplazamientos profesionales]
+
+  - canonical_id: Deduction.IRPF.Actividad.Estatal.libertad_amortizacion_pymes
+    name: Libertad de amortización para PYMES (ED)
+    tax: IRPF
+    scope: base_imponible
+    formula_type: percent_of_bi
+    formula_template:
+      type: percent_of_bi
+      rule: "amortizable 100% en el ejercicio de puesta en funcionamiento"
+      limit_per_empleado_eur: 120000
+      limit_creacion_empleo: true
+    description_es_template: >-
+      PYMES con creación/mantenimiento de empleo: libertad de
+      amortización del inmovilizado material nuevo, con límite de
+      €{limit_per_empleado_eur} por persona contratada.
+    citation_anchors:
+      - ES.LEY.27.2014.art.102
+      - ES.LEY.35.2006.art.30
+    regime_scope: [estim_directa, estim_directa_simplif]
+    entity_scope: [autonomo]
+    ccaa_scope: ["*"]
+    requires_attributes: [has_employees, employee_count]
+    keywords_es: [libertad amortizacion, pymes amortizacion, creacion empleo, inmovilizado nuevo]
+
+# ───────────────────────────────────────────────────────────────────────
+# IVA — Regímenes especiales + cargas/deducciones
+# ───────────────────────────────────────────────────────────────────────
+  - canonical_id: Deduction.IVA.Regimen.recargo_equivalencia
+    name: Régimen especial del recargo de equivalencia
+    tax: IVA
+    scope: regime
+    formula_type: regime_choice
+    formula_template:
+      type: regime_choice
+      recargo_tipo_general: 5.2
+      recargo_tipo_reducido: 1.4
+      recargo_tipo_superreducido: 0.5
+    description_es_template: >-
+      Régimen obligatorio para comerciantes minoristas persona física:
+      paga recargo en facturas de compra y no presenta declaraciones-
+      liquidaciones de IVA. No deduce IVA soportado.
+    citation_anchors:
+      - ES.LEY.37.1992.art.148
+      - ES.LEY.37.1992.art.156
+    regime_scope: [recargo_equivalencia]
+    entity_scope: [autonomo, persona_fisica]
+    ccaa_scope: ["*"]
+    requires_attributes: [regimen_iva, entity_type, cnae_code]
+    keywords_es: ["recargo equivalencia", "comerciante minorista", "RE IVA", "5,2 recargo"]
+
+  - canonical_id: Deduction.IVA.Regimen.criterio_caja
+    name: Régimen especial del criterio de caja (IVA)
+    tax: IVA
+    scope: timing
+    formula_type: deferral
+    formula_template:
+      type: deferral
+      rule: "devengo cuando se cobra (límite 31-dic año siguiente al devengo)"
+      facturacion_max_eur: 2000000
+      requires_election: true
+      election_deadline: "diciembre del año anterior"
+    description_es_template: >-
+      Devenga el IVA repercutido cuando se cobra; deduce el soportado
+      cuando se paga. Mejora liquidez ante clientes morosos. Facturación
+      límite €{facturacion_max_eur}.
+    citation_anchors:
+      - ES.LEY.37.1992.art.163.decies
+      - ES.RD.1624.1992.art.61.septies
+    regime_scope: [criterio_caja]
+    entity_scope: [autonomo, sl, slu, sa]
+    ccaa_scope: ["*"]
+    requires_attributes: [regimen_iva, facturacion_anual_eur]
+    keywords_es: [criterio de caja, caja IVA, devengo cobro pago, clientes morosos]
+
+  - canonical_id: Deduction.IVA.Regimen.simplificado_modulos
+    name: Régimen simplificado de IVA (módulos)
+    tax: IVA
+    scope: regime
+    formula_type: regime_choice
+    formula_template:
+      type: regime_choice
+      rule: "cuota por índices/módulos publicados anualmente"
+      compatible_con_irpf_modulos: true
+    description_es_template: >-
+      Régimen simplificado de IVA acoplado a estimación objetiva
+      (módulos). Cuotas trimestrales por aplicación de índices a
+      magnitudes (personal, kW, m²). Modelo 303 simplificado, 390.
+    citation_anchors:
+      - ES.LEY.37.1992.art.122
+    regime_scope: [simplificado, modulos]
+    entity_scope: [autonomo, persona_fisica]
+    ccaa_scope: ["*"]
+    requires_attributes: [regimen_iva, regimen_irpf, cnae_code]
+    keywords_es: [regimen simplificado IVA, modulos, indices, magnitudes]
+
+  - canonical_id: Deduction.IVA.Cuota.prorrata_general
+    name: Prorrata general (IVA soportado deducible en actividades mixtas)
+    tax: IVA
+    scope: cuota_integra
+    formula_type: percent
+    formula_template:
+      type: percent
+      rule: "% = (operaciones con derecho a deducir / total operaciones) × 100"
+    description_es_template: >-
+      Cuando se realizan operaciones con y sin derecho a deducir
+      (exentas no plenas), el IVA soportado se deduce en proporción
+      al volumen de operaciones con derecho a deducir.
+    citation_anchors:
+      - ES.LEY.37.1992.art.104
+    regime_scope: [general]
+    entity_scope: [autonomo, sl, slu, sa]
+    ccaa_scope: ["*"]
+    requires_attributes: [regimen_iva, cnae_code]
+    keywords_es: [prorrata general, actividades mixtas, exentas no plenas, deduccion IVA proporcional]
+
+  - canonical_id: Deduction.IVA.Cuota.prorrata_especial
+    name: Prorrata especial (IVA soportado deducible por sectores diferenciados)
+    tax: IVA
+    scope: cuota_integra
+    formula_type: percent
+    formula_template:
+      type: percent
+      rule: "deducción separada por sector con prorrata propia"
+      requires_election: true
+    description_es_template: >-
+      Opcional u obligatoria si la prorrata general excede en >10%
+      la deducción especial. Se diferencian sectores y se aplica
+      prorrata propia a cada uno.
+    citation_anchors:
+      - ES.LEY.37.1992.art.103
+    regime_scope: [general]
+    entity_scope: [autonomo, sl, slu, sa]
+    ccaa_scope: ["*"]
+    requires_attributes: [regimen_iva]
+    keywords_es: [prorrata especial, sectores diferenciados, opcion prorrata especial]
+
+  - canonical_id: Deduction.IVA.Cuota.inversion_sujeto_pasivo
+    name: Inversión del sujeto pasivo (ISP)
+    tax: IVA
+    scope: cuota_integra
+    formula_type: regime_choice
+    formula_template:
+      type: regime_choice
+      rule: "el destinatario autoliquida el IVA (soportado y repercutido en su 303)"
+    description_es_template: >-
+      Operaciones donde el sujeto pasivo es el destinatario (no el
+      prestador): construcción, oro, chatarra, ejecuciones de obra
+      inmobiliaria, intra-UE servicios B2B. Se autorrepercute y
+      deduce simultáneamente.
+    citation_anchors:
+      - ES.LEY.37.1992.art.84.uno.2
+    regime_scope: [general]
+    entity_scope: [autonomo, sl, slu, sa]
+    ccaa_scope: ["*"]
+    requires_attributes: [regimen_iva, cnae_code]
+    keywords_es: [inversion sujeto pasivo, ISP, autorrepercutir, intra-UE servicios, construccion]
+
+  - canonical_id: Deduction.IVA.Cuota.exportacion_intracomunitaria
+    name: Operaciones exentas con derecho a deducir (exportaciones + entregas intra-UE)
+    tax: IVA
+    scope: cuota_integra
+    formula_type: percent
+    formula_template:
+      type: percent
+      rule: "IVA soportado plenamente deducible aunque no se repercuta"
+    description_es_template: >-
+      Exportaciones a terceros países y entregas intracomunitarias de
+      bienes: exentas plenas. El IVA soportado se deduce íntegramente
+      pese a no facturarse IVA al cliente.
+    citation_anchors:
+      - ES.LEY.37.1992.art.21
+      - ES.LEY.37.1992.art.25
+    regime_scope: [general]
+    entity_scope: [autonomo, sl, slu, sa]
+    ccaa_scope: ["*"]
+    requires_attributes: [regimen_iva, cnae_code]
+    keywords_es: [exportacion, entregas intracomunitarias, exencion plena, devolucion IVA]
+
+# ───────────────────────────────────────────────────────────────────────
+# IS — Sociedades (afecta a autónomos que constituyen SL/SLU)
+# ───────────────────────────────────────────────────────────────────────
+  - canonical_id: Deduction.IS.Base.reserva_capitalizacion
+    name: Reserva de capitalización
+    tax: IS
+    scope: base_imponible
+    formula_type: percent_of_bi
+    formula_template:
+      type: percent_of_bi
+      percent: 10           # 10% del incremento de FFPP, tope 10% BI previa
+      cap_pct_bi: 10
+      duracion_mantenimiento_anos: 5
+      rule: "10% del incremento de FFPP, limitado al 10% de la BI previa, con reserva indisponible 5 años"
+    description_es_template: >-
+      Reduce la base imponible en el 10% del incremento de los fondos
+      propios, siempre que se mantenga 5 años y se dote una reserva
+      indisponible por igual cuantía. Tope: 10% de la base previa.
+    citation_anchors:
+      - ES.LEY.27.2014.art.25
+    regime_scope: []
+    entity_scope: [sl, slu, sa]
+    ccaa_scope: ["*"]
+    requires_attributes: [entity_type]
+    keywords_es: [reserva capitalizacion, incremento fondos propios, 10 por ciento, 5 anos]
+
+  - canonical_id: Deduction.IS.Base.reserva_nivelacion_pymes
+    name: Reserva de nivelación (PYMES)
+    tax: IS
+    scope: base_imponible
+    formula_type: cap
+    formula_template:
+      type: cap
+      percent: 10
+      cap_eur_anual: 1000000
+      duracion_compensacion_anos: 5
+    description_es_template: >-
+      Sólo entidades acogidas al régimen ERD (PYMES, INCN < 10M).
+      Permite reducir la BI hasta el 10% (máx €1M/año), debiendo
+      revertir esa cantidad en los 5 años siguientes al obtener BI
+      negativa o, si no, al cabo de 5 años.
+    citation_anchors:
+      - ES.LEY.27.2014.art.105
+    regime_scope: []
+    entity_scope: [sl, slu, sa]
+    ccaa_scope: ["*"]
+    requires_attributes: [entity_type, facturacion_anual_eur]
+    keywords_es: [reserva nivelacion, pymes, ERD, base imponible negativa, 10 por ciento]
+
+  - canonical_id: Deduction.IS.Cuota.empresas_nueva_creacion
+    name: Tipo reducido para entidades de nueva creación
+    tax: IS
+    scope: cuota_integra
+    formula_type: regime_choice
+    formula_template:
+      type: regime_choice
+      tipo_reducido_pct: 15
+      duracion_anos: 2
+      condition: "primer ejercicio con BI positiva + el siguiente"
+    description_es_template: >-
+      Entidades de nueva creación tributan al 15% (en lugar del 25%
+      general) en el primer ejercicio con BI positiva y en el
+      siguiente. Excluye sociedades patrimoniales y meras
+      continuaciones de actividad.
+    citation_anchors:
+      - ES.LEY.27.2014.art.29.1
+    regime_scope: []
+    entity_scope: [sl, slu, sa]
+    ccaa_scope: ["*"]
+    requires_attributes: [entity_type]
+    keywords_es: [tipo reducido nueva creacion, 15 por ciento, primera tributacion]
+
+  - canonical_id: Deduction.IS.Cuota.id_i
+    name: Deducción por actividades de I+D+i
+    tax: IS
+    scope: cuota_integra
+    formula_type: tiered
+    formula_template:
+      type: tiered
+      tiers:
+        - tipo: I+D_base
+          percent: 25
+        - tipo: I+D_exceso_promedio
+          percent: 42
+        - tipo: I+D_personal_investigador_cualificado
+          percent: 17
+          base: "gasto en personal investigador"
+        - tipo: I+D_inmovilizado
+          percent: 8
+        - tipo: Innovacion_tecnologica
+          percent: 12
+      cap_pct_cuota: 25
+      cap_excepcional_pct_cuota: 50
+    description_es_template: >-
+      Múltiples porcentajes según naturaleza del gasto: 25% I+D base,
+      42% sobre exceso de la media, 17% personal investigador
+      cualificado, 8% inmovilizado afecto, 12% innovación tecnológica.
+      Tope general 25% cuota (50% excepcional).
+    citation_anchors:
+      - ES.LEY.27.2014.art.35
+    regime_scope: []
+    entity_scope: [sl, slu, sa]
+    ccaa_scope: ["*"]
+    requires_attributes: [entity_type, cnae_code]
+    keywords_es: [I+D+i, investigacion desarrollo, innovacion tecnologica, monetizacion deduccion IDi]
+
+  - canonical_id: Deduction.IS.Cuota.creacion_empleo_discapacitados
+    name: Deducción por creación de empleo a trabajadores con discapacidad
+    tax: IS
+    scope: cuota_integra
+    formula_type: tiered
+    formula_template:
+      type: tiered
+      tiers:
+        - tipo: discapacidad_33_a_65
+          flat_amount: 9000
+        - tipo: discapacidad_65_o_mas
+          flat_amount: 12000
+      unit: "por persona/año de incremento del promedio de plantilla"
+    description_es_template: >-
+      €9.000 por persona-año de incremento de plantilla con
+      discapacidad ≥33%, o €12.000 si la discapacidad es ≥65%.
+      Mantenimiento mínimo del incremento.
+    citation_anchors:
+      - ES.LEY.27.2014.art.38
+    regime_scope: []
+    entity_scope: [sl, slu, sa]
+    ccaa_scope: ["*"]
+    requires_attributes:
+      [entity_type, has_employees, employee_count]
+    keywords_es: [creacion empleo discapacitados, plantilla discapacidad, 9000 12000]
+
+  - canonical_id: Deduction.IS.Cuota.libertad_amortizacion_inversiones_renovables
+    name: Libertad de amortización para inversiones en energías renovables (2023-24)
+    tax: IS
+    scope: base_imponible
+    formula_type: cap
+    formula_template:
+      type: cap
+      percent: 100          # amortizable al 100% en el ejercicio
+      cap_eur: 500000
+      rule: "amortizable 100% en el ejercicio de entrada en funcionamiento, tope 500K"
+      excluded: [vehiculos_combustion]
+      base_fact: inversion_renovables_eur
+    description_es_template: >-
+      Inversiones en instalaciones de autoconsumo eléctrico
+      renovable o que sustituyan energía de origen fósil: amortizable
+      al 100% en el ejercicio de puesta en funcionamiento, hasta €{cap_eur}.
+    citation_anchors:
+      - ES.LEY.27.2014.disp.adic.17ª
+    regime_scope: []
+    entity_scope: [sl, slu, sa, autonomo]
+    ccaa_scope: ["*"]
+    requires_attributes: [entity_type]
+    keywords_es: [libertad amortizacion renovables, autoconsumo electrico, 2023 2024 incentivos verdes]
+
+# ───────────────────────────────────────────────────────────────────────
+# RETA — Cotización autónomo
+# ───────────────────────────────────────────────────────────────────────
+  - canonical_id: Deduction.RETA.Cuota.tarifa_plana
+    name: Tarifa plana RETA (cuota reducida nuevos autónomos)
+    tax: RETA
+    scope: pagos_cuenta
+    formula_type: tiered
+    formula_template:
+      type: tiered
+      tiers:
+        - meses: "1-12"
+          cuota_eur_mes: 80
+        - meses: "13-24"
+          condition: "rendimiento neto < SMI"
+          cuota_eur_mes: 80
+        - meses: "13-24"
+          condition: "rendimiento neto >= SMI"
+          cuota_eur_mes: 230
+      requires: [primer_alta_o_no_alta_2_anos]
+    description_es_template: >-
+      Nuevos autónomos: 80€/mes los primeros 12 meses; los siguientes
+      12 sólo si el rendimiento neto es < SMI, también 80€. En caso
+      contrario, cuota ordinaria por tramos de rendimiento.
+    citation_anchors:
+      - ES.RDL.13.2022.art.unico
+    regime_scope: [reta]
+    entity_scope: [autonomo]
+    ccaa_scope: ["*"]
+    requires_attributes: [activity_started_date, regimen_irpf]
+    keywords_es: [tarifa plana, 80 euros mes, nuevos autonomos, alta RETA]
+
+  - canonical_id: Deduction.RETA.Cuota.bonificacion_familiares_colaboradores
+    name: Bonificación 50% a familiares colaboradores del autónomo
+    tax: RETA
+    scope: pagos_cuenta
+    formula_type: percent
+    formula_template:
+      type: percent
+      percent: 50
+      duracion_meses: 18
+    description_es_template: >-
+      Cónyuge y parientes hasta segundo grado que colaboren con el
+      autónomo en alta como familiar colaborador: bonificación del
+      50% de la cuota durante 18 meses.
+    citation_anchors:
+      - ES.LEY.20.2007.art.35
+    regime_scope: [reta]
+    entity_scope: [autonomo]
+    ccaa_scope: ["*"]
+    requires_attributes: [civil_status, descendants_count]
+    keywords_es: [familiar colaborador, conyuge colaborador, 50 bonificacion, RETA reduccion]
+
+  - canonical_id: Deduction.RETA.Cuota.cuidado_menores
+    name: Bonificación por cuidado de menores o dependientes
+    tax: RETA
+    scope: pagos_cuenta
+    formula_type: percent
+    formula_template:
+      type: percent
+      percent: 100
+      duracion_meses: 12
+      condition: "permanencia en alta durante el periodo"
+    description_es_template: >-
+      Autónomos que contratan trabajador a tiempo completo para el
+      cuidado de menores de 12 años / dependientes: 100% bonificación
+      cuota durante 12 meses.
+    citation_anchors:
+      - ES.LEY.20.2007.art.30
+    regime_scope: [reta]
+    entity_scope: [autonomo]
+    ccaa_scope: ["*"]
+    requires_attributes: [descendants_count, ascendants_in_household_count]
+    keywords_es: [cuidado menores dependientes, 100 bonificacion cuidado, conciliacion autonomo]
+
+# ───────────────────────────────────────────────────────────────────────
+# IRPF — Autonómicas — bedrock por CCAA (las más usadas; el LLM rellena el resto)
+# ───────────────────────────────────────────────────────────────────────
+  - canonical_id: Deduction.IRPF.Cuota.Autonomica.MAD.gastos_educativos
+    name: Deducción autonómica MAD por gastos educativos
+    tax: IRPF
+    scope: cuota_integra
+    formula_type: tiered
+    formula_template:
+      type: tiered
+      tiers:
+        - tipo: escolaridad
+          percent: 15
+          cap_eur_por_hijo: 400
+        - tipo: uniforme
+          percent: 5
+          cap_eur_por_hijo: 400
+        - tipo: ensenanza_idiomas
+          percent: 10
+          cap_eur_por_hijo: 400
+      cap_acumulado_eur_por_hijo: 900
+    description_es_template: >-
+      Madrid: 15% escolaridad / 5% uniforme / 10% idiomas, hasta
+      €400 por concepto y €900 conjunto por hijo. Renta máxima
+      computable: ~25.620€ individual.
+    citation_anchors:
+      - ES.LEY.CAM.5.2018.art.11
+    regime_scope: []
+    entity_scope: [persona_fisica, autonomo]
+    ccaa_scope: [MAD]
+    requires_attributes:
+      [fiscal_residence_ccaa, descendants_count, kids_in_private_school,
+       private_school_expense_eur]
+    keywords_es: [Madrid gastos educativos, escolaridad uniforme idiomas, deduccion autonomica MAD]
+
+  - canonical_id: Deduction.IRPF.Cuota.Autonomica.MAD.nacimiento_adopcion
+    name: Deducción autonómica MAD por nacimiento o adopción
+    tax: IRPF
+    scope: cuota_integra
+    formula_type: flat
+    formula_template:
+      type: flat
+      flat_amount: 600
+      duracion_anos: 3
+    description_es_template: >-
+      Madrid: €600/año durante los 3 ejercicios siguientes a un
+      nacimiento o adopción. Compatible con la deducción estatal por
+      familia numerosa.
+    citation_anchors:
+      - ES.LEY.CAM.5.2018.art.6
+    regime_scope: []
+    entity_scope: [persona_fisica, autonomo]
+    ccaa_scope: [MAD]
+    requires_attributes:
+      [fiscal_residence_ccaa, descendants_count, descendants_under_3_count]
+    keywords_es: [Madrid nacimiento adopcion, 600 euros, deduccion natalidad MAD]
+
+  - canonical_id: Deduction.IRPF.Cuota.Autonomica.CAT.alquiler_jovenes
+    name: Deducción autonómica CAT por alquiler vivienda habitual (jóvenes)
+    tax: IRPF
+    scope: cuota_integra
+    formula_type: cap
+    formula_template:
+      type: cap
+      percent: 10
+      cap_eur: 300
+    description_es_template: >-
+      Cataluña: 10% del alquiler, máximo €300/año, para jóvenes
+      ≤32 años (más viudos, parados >6 meses, discapacitados ≥65%),
+      con base imponible <20K individual o 30K conjunta.
+    citation_anchors:
+      - ES.LEY.CAT.21.2005.art.1
+    regime_scope: []
+    entity_scope: [persona_fisica, autonomo]
+    ccaa_scope: [CAT]
+    requires_attributes:
+      [fiscal_residence_ccaa, age, is_renting_vivienda_habitual,
+       rent_eur_annual, civil_status]
+    keywords_es: [Cataluna alquiler jovenes, 32 anos, deduccion alquiler CAT]
+
+  - canonical_id: Deduction.IRPF.Cuota.Autonomica.AND.inversion_empresa
+    name: Deducción autonómica AND por inversión en empresa familiar
+    tax: IRPF
+    scope: cuota_integra
+    formula_type: cap
+    formula_template:
+      type: cap
+      percent: 20
+      cap_eur: 4000
+    description_es_template: >-
+      Andalucía: 20% por adquisición de acciones/participaciones en
+      sociedades mercantiles que tengan domicilio en Andalucía y
+      desarrollen actividad económica, hasta €4.000/año.
+    citation_anchors:
+      - ES.LEY.AND.5.2021.art.20
+    regime_scope: []
+    entity_scope: [persona_fisica, autonomo]
+    ccaa_scope: [AND]
+    requires_attributes:
+      [fiscal_residence_ccaa, inversion_empresa_nueva_eur]
+    keywords_es: [Andalucia inversion empresa, participaciones sociedades, 20 por ciento AND]
+
+  - canonical_id: Deduction.IRPF.Cuota.Autonomica.VAL.familia_numerosa
+    name: Deducción autonómica VAL por familia numerosa
+    tax: IRPF
+    scope: cuota_integra
+    formula_type: tiered
+    formula_template:
+      type: tiered
+      tiers:
+        - categoria: 1   # general
+          flat_amount: 330
+        - categoria: 2   # especial
+          flat_amount: 660
+    description_es_template: >-
+      Valencia: €330 (general) o €660 (especial) por familia
+      numerosa. Compatible con la estatal.
+    citation_anchors:
+      - ES.LEY.VAL.13.1997.art.4
+    regime_scope: []
+    entity_scope: [persona_fisica, autonomo]
+    ccaa_scope: [VAL]
+    requires_attributes:
+      [fiscal_residence_ccaa, family_numerosa_category]
+    keywords_es: [Valencia familia numerosa, deduccion autonomica VAL]
+
+# ───────────────────────────────────────────────────────────────────────
+# Patrimonio (estatal + bonificaciones autonómicas)
+# ───────────────────────────────────────────────────────────────────────
+  - canonical_id: Deduction.Patrimonio.Estatal.minimo_exento
+    name: Mínimo exento estatal IP
+    tax: Patrimonio
+    scope: base_imponible
+    formula_type: flat
+    formula_template:
+      type: flat
+      flat_amount: 700000
+      mas_vivienda_habitual_exenta_eur: 300000
+    description_es_template: >-
+      Mínimo exento estatal de €700.000 (algunas CCAA modifican).
+      Adicionalmente, la vivienda habitual está exenta hasta
+      €300.000.
+    citation_anchors:
+      - ES.LEY.19.1991.art.28
+    regime_scope: []
+    entity_scope: [persona_fisica, autonomo]
+    ccaa_scope: ["*"]
+    requires_attributes: [fiscal_residence_ccaa, vivienda_habitual_cadastral_ref]
+    keywords_es: ["minimo exento patrimonio", "700000", "vivienda habitual exenta"]
+
+  - canonical_id: Deduction.Patrimonio.Autonomica.MAD.bonificacion_100
+    name: Bonificación 100% IP Comunidad de Madrid (régimen general)
+    tax: Patrimonio
+    scope: cuota_liquida
+    formula_type: percent
+    formula_template:
+      type: percent
+      percent: 100
+      note: "Bonificación del 100% sobre la cuota tras minoraciones (vigente hasta que se promulgue ITSGF)"
+    description_es_template: >-
+      Comunidad de Madrid: bonificación del 100% de la cuota del IP.
+      Desde 2023 coexiste con el Impuesto Temporal de Solidaridad de
+      las Grandes Fortunas estatal.
+    citation_anchors:
+      - ES.LEY.CAM.3.2008.art.20
+    regime_scope: []
+    entity_scope: [persona_fisica, autonomo]
+    ccaa_scope: [MAD]
+    requires_attributes: [fiscal_residence_ccaa]
+    keywords_es: [Madrid bonificacion patrimonio, 100 por ciento IP, ITSGF Madrid]
+
+# ───────────────────────────────────────────────────────────────────────
+# ISD — Sucesiones y Donaciones (CCAA-driven)
+# ───────────────────────────────────────────────────────────────────────
+  - canonical_id: Deduction.ISD.Autonomica.MAD.bonificacion_grupo_i_ii
+    name: Bonificación 99% ISD Madrid (grupos I y II)
+    tax: ISD
+    scope: cuota_liquida
+    formula_type: percent
+    formula_template:
+      type: percent
+      percent: 99
+      grupos_aplicables: [I, II]
+    description_es_template: >-
+      Madrid: bonificación del 99% de la cuota tributaria del ISD para
+      grupos I (descendientes/adoptados <21) y II (descendientes ≥21,
+      cónyuge, ascendientes).
+    citation_anchors:
+      - ES.LEY.CAM.3.2008.art.25
+    regime_scope: []
+    entity_scope: [persona_fisica]
+    ccaa_scope: [MAD]
+    requires_attributes: [fiscal_residence_ccaa]
+    keywords_es: [Madrid herencias, 99 bonificacion ISD, sucesiones donaciones grupo I II]
+
+  - canonical_id: Deduction.ISD.Autonomica.AND.bonificacion_99_grupo_i_ii
+    name: Bonificación 99% ISD Andalucía (grupos I y II)
+    tax: ISD
+    scope: cuota_liquida
+    formula_type: percent
+    formula_template:
+      type: percent
+      percent: 99
+      grupos_aplicables: [I, II]
+    description_es_template: >-
+      Andalucía (desde 2019/2021): bonificación del 99% para grupos I
+      y II. Aplicable a sucesiones y donaciones.
+    citation_anchors:
+      - ES.LEY.AND.5.2021.art.40
+    regime_scope: []
+    entity_scope: [persona_fisica]
+    ccaa_scope: [AND]
+    requires_attributes: [fiscal_residence_ccaa]
+    keywords_es: [Andalucia herencias, 99 bonificacion ISD AND, sucesiones donaciones]

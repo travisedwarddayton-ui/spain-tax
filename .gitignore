@@ -1,0 +1,47 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# venv
+.venv/
+venv/
+
+# environment
+.env
+.env.local
+*.secret
+
+# IDE
+.idea/
+.vscode/
+*.swp
+
+# Build artefacts
+dist/
+build/
+*.tar.gz
+
+# FalkorDB local dev data
+data/
+appendonlydir/
+dump.rdb
+*.rdb
+
+# Crawl temp
+/tmp/crawl/
+*.checkpoint
+
+# Snapshots / image bake intermediate
+snapshot/
+manifest.local.json
+
+# Eval outputs
+eval/runs/
+eval/results/

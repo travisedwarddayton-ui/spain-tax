@@ -1,0 +1,198 @@
+# ──────────────────────────────────────────────────────────────────────
+# Eval set — autónomo-audience queries (lay register).
+# 25 questions a real autónomo would ask; each has expected canonical_ids
+# the retriever should surface in top-k.
+#
+# Used by eval/runner.py to score retrieval recall + citation accuracy.
+# Hand-authored 2026-05-15.
+# ──────────────────────────────────────────────────────────────────────
+
+queries:
+  - id: au-001
+    audience: autonomo
+    question: "¿Puedo deducir la luz y el internet de mi casa si trabajo desde aquí?"
+    expected_canonical_ids:
+      - ES.LEY.35.2006.art.30.5.b
+      - ES.RD.439.2007.art.22
+      - LEVER.IRPF.gastos_suministros_vivienda_30pct
+    expected_taxes_touched: [IRPF]
+    expected_regimes: [estim_directa, estim_directa_simplif]
+
+  - id: au-002
+    audience: autonomo
+    question: "¿Puedo deducir el coche que uso para visitar clientes?"
+    expected_canonical_ids:
+      - ES.LEY.35.2006.art.29
+      - ES.LEY.37.1992.art.95
+      - LEVER.IRPF.vehiculo_uso_mixto
+    expected_taxes_touched: [IRPF, IVA]
+
+  - id: au-003
+    audience: autonomo
+    question: "Soy nuevo autónomo. ¿Cuánto pago a la Seguridad Social los primeros meses?"
+    expected_canonical_ids:
+      - ES.LEY.20.2007.art.31
+      - ES.RD.504.2022
+      - LEVER.RETA.tarifa_plana
+    expected_taxes_touched: [RETA]
+
+  - id: au-004
+    audience: autonomo
+    question: "¿Cómo se rellena el modelo 130 trimestralmente?"
+    expected_canonical_ids:
+      - ES.LEY.35.2006.art.110
+      - ES.RD.439.2007.art.110
+    expected_forms_referenced: ["130"]
+
+  - id: au-005
+    audience: autonomo
+    question: "Mis clientes pagan tarde. ¿Hay alguna manera de no adelantar el IVA?"
+    expected_canonical_ids:
+      - ES.LEY.37.1992.art.163.decies
+      - LEVER.IVA.criterio_caja_opt_in
+    expected_taxes_touched: [IVA]
+
+  - id: au-006
+    audience: autonomo
+    question: "¿Puedo deducir comidas con clientes?"
+    expected_canonical_ids:
+      - ES.LEY.35.2006.art.30.5.c
+      - ES.RD.439.2007.art.9
+      - LEVER.IRPF.dietas_manutencion_diaria
+    expected_taxes_touched: [IRPF]
+
+  - id: au-007
+    audience: autonomo
+    question: "¿Tengo que presentar el modelo 347?"
+    expected_canonical_ids:
+      - ES.RD.1065.2007.art.31
+      - ES.RD.1065.2007.art.32
+    expected_forms_referenced: ["347"]
+
+  - id: au-008
+    audience: autonomo
+    question: "¿Qué pasa si me hago SLU en lugar de autónomo?"
+    expected_canonical_ids:
+      - ES.LEY.27.2014.art.29
+      - ES.RDLEG.1.2010
+      - LEVER.ENTIDAD.transformacion_a_SLU
+
+  - id: au-009
+    audience: autonomo
+    question: "¿Puedo amortizar mi ordenador nuevo de golpe en este ejercicio?"
+    expected_canonical_ids:
+      - ES.LEY.27.2014.art.103
+      - LEVER.IRPF.amortizacion_acelerada_PYMES
+
+  - id: au-010
+    audience: autonomo
+    question: "¿Cómo declaro las criptomonedas que tengo en Binance (extranjero)?"
+    expected_canonical_ids:
+      - ES.RD.249.2023
+      - ES.LEY.10.2010
+    expected_forms_referenced: ["721"]
+
+  - id: au-011
+    audience: autonomo
+    question: "Estoy en módulos. ¿Me conviene cambiar a estimación directa?"
+    expected_canonical_ids:
+      - ES.LEY.35.2006.art.31
+      - ES.RD.439.2007.art.32
+      - LEVER.IVA.modulos_estim_objetiva
+
+  - id: au-012
+    audience: autonomo
+    question: "¿Mi cónyuge puede ayudarme con la facturación y compartir el rendimiento?"
+    expected_canonical_ids:
+      - ES.LEY.35.2006.art.8.3
+      - LEVER.ENTIDAD.comunidad_bienes_split_income
+
+  - id: au-013
+    audience: autonomo
+    question: "¿Qué deducción tengo en Madrid si alquilo mi vivienda habitual?"
+    expected_canonical_ids:
+      - LEVER.CCAA.MAD.deduccion_arrendamiento_vivienda
+
+  - id: au-014
+    audience: autonomo
+    question: "Soy comerciante minorista. ¿Qué es el recargo de equivalencia?"
+    expected_canonical_ids:
+      - ES.LEY.37.1992.art.148
+      - ES.RD.1624.1992.art.59
+      - LEVER.IVA.recargo_equivalencia
+
+  - id: au-015
+    audience: autonomo
+    question: "¿Puedo aplicar el 5% adicional de gastos de difícil justificación?"
+    expected_canonical_ids:
+      - ES.RD.439.2007.art.30
+      - LEVER.IRPF.gastos_dificil_justificacion_simplif
+
+  - id: au-016
+    audience: autonomo
+    question: "Vivo en Bizkaia. ¿Tengo que declarar diferente?"
+    expected_canonical_ids:
+      - PV.NF.BIZ.13.2013
+      - LEVER.FORAL.PV.IRPF_BIZ_actividades_economicas
+
+  - id: au-017
+    audience: autonomo
+    question: "He recibido una comprobación de la AEAT por mis suministros de vivienda. ¿Qué hago?"
+    expected_canonical_ids:
+      - ES.LEY.35.2006.art.30.5.b
+      - ES.DGT.V2382.2018
+
+  - id: au-018
+    audience: autonomo
+    question: "¿Cuándo presento el modelo 303?"
+    expected_canonical_ids:
+      - ES.LEY.37.1992.art.164
+    expected_forms_referenced: ["303"]
+
+  - id: au-019
+    audience: autonomo
+    question: "¿Qué facturas tengo que conservar y cuántos años?"
+    expected_canonical_ids:
+      - ES.LEY.58.2003.art.66
+      - ES.LEY.58.2003.art.67
+
+  - id: au-020
+    audience: autonomo
+    question: "¿Cómo se ajusta la cuota mensual de autónomo a mis ingresos reales?"
+    expected_canonical_ids:
+      - ES.RD.504.2022
+      - LEVER.RETA.cambio_base_cotizacion
+
+  - id: au-021
+    audience: autonomo
+    question: "¿Tengo que hacer la declaración de la Renta si soy autónomo?"
+    expected_canonical_ids:
+      - ES.LEY.35.2006.art.96
+    expected_forms_referenced: ["100"]
+
+  - id: au-022
+    audience: autonomo
+    question: "Vendo a clientes de otros países UE. ¿Qué tengo que declarar?"
+    expected_canonical_ids:
+      - ES.LEY.37.1992.art.25
+    expected_forms_referenced: ["349"]
+
+  - id: au-023
+    audience: autonomo
+    question: "¿AEAT puede sancionarme si declaro algo que sale en una consulta vinculante?"
+    expected_canonical_ids:
+      - ES.LEY.58.2003.art.89
+      - ES.LEY.58.2003.art.179
+
+  - id: au-024
+    audience: autonomo
+    question: "Soy abogado. ¿Tengo que estar en RETA o puedo ir a la Mutualidad?"
+    expected_canonical_ids:
+      - ES.LEY.20.2007.art.7
+
+  - id: au-025
+    audience: autonomo
+    question: "¿Cuánto IRPF me retienen mis clientes?"
+    expected_canonical_ids:
+      - ES.LEY.35.2006.art.99
+      - ES.RD.439.2007.art.95

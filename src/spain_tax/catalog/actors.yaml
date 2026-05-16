@@ -1,0 +1,426 @@
+# ──────────────────────────────────────────────────────────────────────
+# Normative actor catalog — the architecture as data.
+#
+# ~50 actors across EU, Constitucional, Estado, CCAA-régimen-común,
+# Foral PV/Navarra, Local. Loaded at orchestrator start; mutated only
+# via record_decision in HiveMind workspace=spain-tax.
+#
+# Each actor references a `channel_id` from channels.yaml. Multiple
+# actors share a channel (e.g., BOE carries Estado-Legislativo +
+# Estado-Ejecutivo + most CCAA primary-law cross-publication).
+# ──────────────────────────────────────────────────────────────────────
+
+actors:
+
+  # ── EU ───────────────────────────────────────────────────────────────
+  - actor_id: EU.LEGISLATIVO.CONSEJO
+    jurisdiction: EU
+    branch: Legislativo
+    organism: Consejo
+    short_name: "Consejo UE — directivas + reglamentos"
+    binding_force: primaria
+    channel_id: eurlex
+    autonomo_relevance: 0.6
+    accountant_relevance: 0.7
+
+  - actor_id: EU.JUDICIAL.TJUE
+    jurisdiction: EU
+    branch: Judicial
+    organism: TJUE
+    short_name: "Tribunal de Justicia UE — sentencias fiscales"
+    binding_force: primaria
+    channel_id: curia
+    autonomo_relevance: 0.4
+    accountant_relevance: 0.8
+    notes: "Frecuentemente citado por DGT/TEAC en IVA. Filtramos materia tributaria."
+
+  - actor_id: EU.EJECUTIVO.COMISION
+    jurisdiction: EU
+    branch: Ejecutivo
+    organism: Comision
+    short_name: "Comisión UE — decisiones ayudas de estado"
+    binding_force: primaria
+    channel_id: eurlex
+    autonomo_relevance: 0.1
+    accountant_relevance: 0.3
+
+  - actor_id: OECD.SOFT.MTC
+    jurisdiction: OECD
+    branch: Soft
+    organism: OECD_Tax
+    short_name: "OECD — Modelo Convenio + comentarios + BEPS + Pillar Two"
+    binding_force: soft
+    channel_id: oecd
+    autonomo_relevance: 0.2
+    accountant_relevance: 0.6
+
+  # ── Constitucional ───────────────────────────────────────────────────
+  - actor_id: ES.JUDICIAL.TC
+    jurisdiction: Constitucional
+    branch: Judicial
+    organism: TC
+    short_name: "Tribunal Constitucional — sentencias tributarias"
+    binding_force: jurisprudencial
+    channel_id: tc
+    autonomo_relevance: 0.5
+    accountant_relevance: 0.8
+
+  # ── Estado: Legislativo ──────────────────────────────────────────────
+  - actor_id: ES.LEGISLATIVO.CORTES
+    jurisdiction: Estado
+    branch: Legislativo
+    organism: CortesGenerales
+    short_name: "Cortes Generales — leyes orgánicas + ordinarias"
+    binding_force: primaria
+    channel_id: boe
+    autonomo_relevance: 1.0
+    accountant_relevance: 1.0
+
+  - actor_id: ES.EJECUTIVO.GOBIERNO_RDL
+    jurisdiction: Estado
+    branch: Ejecutivo
+    organism: Gobierno_RDL
+    short_name: "Gobierno — Reales Decretos-Leyes"
+    binding_force: primaria
+    channel_id: boe
+    autonomo_relevance: 1.0
+    accountant_relevance: 1.0
+
+  # ── Estado: Ejecutivo (reglamentos + órdenes) ────────────────────────
+  - actor_id: ES.EJECUTIVO.GOBIERNO_RD
+    jurisdiction: Estado
+    branch: Ejecutivo
+    organism: Gobierno_RD
+    short_name: "Gobierno — Reales Decretos reglamentarios"
+    binding_force: reglamentaria
+    channel_id: boe
+    autonomo_relevance: 1.0
+    accountant_relevance: 1.0
+
+  - actor_id: ES.EJECUTIVO.HFP_OM
+    jurisdiction: Estado
+    branch: Ejecutivo
+    organism: MinisterioHaciendaFP
+    short_name: "Ministerio HFP — órdenes ministeriales (modelos, valoraciones)"
+    binding_force: reglamentaria
+    channel_id: boe
+    autonomo_relevance: 1.0
+    accountant_relevance: 1.0
+
+  # ── Estado: Doctrinal ────────────────────────────────────────────────
+  - actor_id: ES.DOCTRINAL.DGT
+    jurisdiction: Estado
+    branch: Doctrinal
+    organism: DGT
+    short_name: "DGT — consultas vinculantes"
+    binding_force: doctrinal_vinculante
+    channel_id: dgt_petete
+    autonomo_relevance: 1.0
+    accountant_relevance: 1.0
+    notes: "~150K consultas. Defensiva para autónomos: V-number cita = inmunidad sanción."
+
+  - actor_id: ES.DOCTRINAL.AEAT_MANUALES
+    jurisdiction: Estado
+    branch: Doctrinal
+    organism: AEAT_Manuales
+    short_name: "AEAT — Manuales Prácticos (Renta, IVA, Sociedades)"
+    binding_force: soft
+    channel_id: aeat_sede
+    autonomo_relevance: 1.0
+    accountant_relevance: 1.0
+    notes: "Anuales. Más densidad práctica que cualquier otra fuente."
+
+  - actor_id: ES.DOCTRINAL.AEAT_INFORMA
+    jurisdiction: Estado
+    branch: Doctrinal
+    organism: AEAT_INFORMA
+    short_name: "AEAT — Q&A INFORMA"
+    binding_force: soft
+    channel_id: aeat_informa
+    autonomo_relevance: 1.0
+    accountant_relevance: 0.8
+
+  - actor_id: ES.DOCTRINAL.AEAT_PLAN_CONTROL
+    jurisdiction: Estado
+    branch: Doctrinal
+    organism: AEAT_PlanControl
+    short_name: "AEAT — Plan Anual de Control Tributario"
+    binding_force: soft
+    channel_id: aeat_sede
+    autonomo_relevance: 0.7
+    accountant_relevance: 0.9
+    notes: "Soft pero operacionalmente crítico — qué inspecciona AEAT este año."
+
+  # ── Estado: Económico-administrativo ─────────────────────────────────
+  - actor_id: ES.ECON_ADMIN.TEAC
+    jurisdiction: Estado
+    branch: Economico_Administrativo
+    organism: TEAC
+    short_name: "TEAC — resoluciones (incl. unificación de criterio)"
+    binding_force: doctrinal_vinculante
+    channel_id: teac_dyctea
+    autonomo_relevance: 0.8
+    accountant_relevance: 1.0
+
+  - actor_id: ES.ECON_ADMIN.TEAR
+    jurisdiction: Estado
+    branch: Economico_Administrativo
+    organism: TEAR
+    short_name: "TEAR (17 + 2) — resoluciones regionales"
+    binding_force: doctrinal_persuasiva
+    channel_id: teac_dyctea
+    autonomo_relevance: 0.8
+    accountant_relevance: 0.9
+
+  # ── Estado: Judicial ─────────────────────────────────────────────────
+  - actor_id: ES.JUDICIAL.TS_S3
+    jurisdiction: Estado
+    branch: Judicial
+    organism: TS_S3
+    short_name: "Tribunal Supremo Sala 3ª — interés casacional"
+    binding_force: jurisprudencial
+    channel_id: cendoj
+    autonomo_relevance: 0.7
+    accountant_relevance: 1.0
+
+  - actor_id: ES.JUDICIAL.AN_S3
+    jurisdiction: Estado
+    branch: Judicial
+    organism: AN_S3
+    short_name: "Audiencia Nacional Sala 3ª"
+    binding_force: jurisprudencial
+    channel_id: cendoj
+    autonomo_relevance: 0.6
+    accountant_relevance: 0.9
+
+  - actor_id: ES.JUDICIAL.TSJ
+    jurisdiction: Estado
+    branch: Judicial
+    organism: TSJ
+    short_name: "TSJ (17) — Salas Cont-Adm fiscales"
+    binding_force: jurisprudencial
+    channel_id: cendoj
+    autonomo_relevance: 0.7
+    accountant_relevance: 0.9
+    notes: "La mayoría de litigios fiscales no llegan al TS — TSJ es el case-law real."
+
+  # ── Estado: Reguladores adyacentes ───────────────────────────────────
+  - actor_id: ES.REGULADOR.ICAC_RES
+    jurisdiction: Estado
+    branch: Regulador
+    organism: ICAC_Resoluciones
+    short_name: "ICAC — Resoluciones (interpretación vinculante PGC)"
+    binding_force: reglamentaria
+    channel_id: icac
+    autonomo_relevance: 0.8
+    accountant_relevance: 1.0
+
+  - actor_id: ES.REGULADOR.ICAC_CONS
+    jurisdiction: Estado
+    branch: Regulador
+    organism: ICAC_Consultas
+    short_name: "ICAC — Consultas BOICAC"
+    binding_force: doctrinal_vinculante
+    channel_id: icac
+    autonomo_relevance: 0.7
+    accountant_relevance: 1.0
+
+  - actor_id: ES.REGULADOR.ICAC_NTA
+    jurisdiction: Estado
+    branch: Regulador
+    organism: ICAC_NTA
+    short_name: "ICAC — Normas Técnicas Auditoría"
+    binding_force: reglamentaria
+    channel_id: icac
+    autonomo_relevance: 0.1
+    accountant_relevance: 0.9
+
+  - actor_id: ES.SOFT.AECA
+    jurisdiction: Estado
+    branch: Soft
+    organism: AECA
+    short_name: "AECA — pronunciamientos contables"
+    binding_force: soft
+    channel_id: aeca
+    autonomo_relevance: 0.2
+    accountant_relevance: 0.7
+
+  - actor_id: ES.REGULADOR.CATASTRO
+    jurisdiction: Estado
+    branch: Regulador
+    organism: Catastro
+    short_name: "Catastro — circulares, ponencias de valores"
+    binding_force: reglamentaria
+    channel_id: catastro
+    autonomo_relevance: 0.6
+    accountant_relevance: 0.6
+
+  - actor_id: ES.REGULADOR.DGSJFP
+    jurisdiction: Estado
+    branch: Regulador
+    organism: DGSJFP
+    short_name: "DGSJFP (ex-DGRN) — resoluciones"
+    binding_force: doctrinal_persuasiva
+    channel_id: dgsjfp
+    autonomo_relevance: 0.3
+    accountant_relevance: 0.6
+
+  # ── Estado: Seguridad Social + Mutualidades ──────────────────────────
+  - actor_id: ES.SEG_SOC.TGSS
+    jurisdiction: Estado
+    branch: Seguridad_Social
+    organism: TGSS
+    short_name: "TGSS — resoluciones + criterios técnicos cotización"
+    binding_force: doctrinal_vinculante
+    channel_id: seg_social
+    autonomo_relevance: 1.0
+    accountant_relevance: 0.9
+    notes: "Cuota RETA por ingresos reales (RD 504/2022) interlocks con IRPF."
+
+  - actor_id: ES.SEG_SOC.ITSS
+    jurisdiction: Estado
+    branch: Seguridad_Social
+    organism: ITSS
+    short_name: "Inspección de Trabajo y SS — criterios falsos autónomos"
+    binding_force: doctrinal_vinculante
+    channel_id: itss
+    autonomo_relevance: 1.0
+    accountant_relevance: 0.8
+    notes: "Define la frontera autónomo/laboral — existencial."
+
+  - actor_id: ES.SEG_SOC.SEPE
+    jurisdiction: Estado
+    branch: Seguridad_Social
+    organism: SEPE
+    short_name: "SEPE — cese de actividad autónomo"
+    binding_force: reglamentaria
+    channel_id: sepe
+    autonomo_relevance: 1.0
+    accountant_relevance: 0.6
+
+  - actor_id: ES.PARA_FISCAL.MUT_ABOGACIA
+    jurisdiction: Estado
+    branch: Para_Fiscal
+    organism: MutualidadAbogacia
+    short_name: "Mutualidad Abogacía — alternativa RETA para abogados"
+    binding_force: reglamentaria
+    channel_id: mut_abogacia
+    autonomo_relevance: 0.4
+    accountant_relevance: 0.5
+
+  - actor_id: ES.PARA_FISCAL.HNA
+    jurisdiction: Estado
+    branch: Para_Fiscal
+    organism: HNA
+    short_name: "HNA — alternativa RETA arquitectos/aparejadores"
+    binding_force: reglamentaria
+    channel_id: hna
+    autonomo_relevance: 0.4
+    accountant_relevance: 0.4
+
+  # ── Estado: Aduanas ──────────────────────────────────────────────────
+  - actor_id: ES.ADUANAS.AEAT_DEPT
+    jurisdiction: Estado
+    branch: Ejecutivo
+    organism: AEAT_Aduanas
+    short_name: "AEAT Departamento Aduanas — NIA, instrucciones"
+    binding_force: reglamentaria
+    channel_id: aeat_sede
+    autonomo_relevance: 0.5
+    accountant_relevance: 0.7
+
+  # ── CCAA régimen común ───────────────────────────────────────────────
+  - actor_id: ES.CCAA.MAD
+    jurisdiction: CCAA
+    branch: Legislativo
+    organism: AsambleaMadrid
+    short_name: "Comunidad de Madrid — tributos cedidos + propios"
+    binding_force: primaria
+    channel_id: bocm
+    autonomo_relevance: 0.9
+    accountant_relevance: 0.9
+    notes: "Deducciones autonómicas IRPF + tarifa autonómica relevantes."
+
+  - actor_id: ES.CCAA.CAT
+    jurisdiction: CCAA
+    branch: Legislativo
+    organism: ParlamentCAT
+    short_name: "Generalitat Catalunya — tributos cedidos + propios"
+    binding_force: primaria
+    channel_id: dogc
+    autonomo_relevance: 0.9
+    accountant_relevance: 0.9
+
+  # NOTE: Remaining 13 régimen-común CCAA follow the same shape.
+  # Generated from a template in scripts/seed_actors.py. Listed here:
+  # AND, ARA, AST, BAL, CNT, CYL, CLM, CAN, EXT, GAL, RIO, MUR, VAL.
+  # Each maps to its boletín oficial channel.
+
+  # ── Foral País Vasco ─────────────────────────────────────────────────
+  - actor_id: PV.LEGISLATIVO.JJGG_AVA
+    jurisdiction: Foral_PV
+    branch: Legislativo
+    organism: JuntasGenerales_Alava
+    short_name: "Juntas Generales Álava — Normas Forales"
+    binding_force: primaria
+    channel_id: botha
+    autonomo_relevance: 1.0
+    accountant_relevance: 1.0
+
+  - actor_id: PV.LEGISLATIVO.JJGG_BIZ
+    jurisdiction: Foral_PV
+    branch: Legislativo
+    organism: JuntasGenerales_Bizkaia
+    short_name: "Juntas Generales Bizkaia — Normas Forales"
+    binding_force: primaria
+    channel_id: bob
+    autonomo_relevance: 1.0
+    accountant_relevance: 1.0
+
+  - actor_id: PV.LEGISLATIVO.JJGG_GIP
+    jurisdiction: Foral_PV
+    branch: Legislativo
+    organism: JuntasGenerales_Gipuzkoa
+    short_name: "Juntas Generales Gipuzkoa — Normas Forales"
+    binding_force: primaria
+    channel_id: bog
+    autonomo_relevance: 1.0
+    accountant_relevance: 1.0
+
+  - actor_id: PV.DOCTRINAL.HF_AVA
+    jurisdiction: Foral_PV
+    branch: Doctrinal
+    organism: HaciendaForal_Alava
+    short_name: "Hacienda Foral Álava — consultas"
+    binding_force: doctrinal_vinculante
+    channel_id: hf_alava
+    autonomo_relevance: 1.0
+    accountant_relevance: 1.0
+
+  # (HF Bizkaia, HF Gipuzkoa, TEAFs, Junta Arbitral Concierto same shape)
+
+  # ── Foral Navarra ────────────────────────────────────────────────────
+  - actor_id: NAV.LEGISLATIVO.PARLAMENTO
+    jurisdiction: Foral_Nav
+    branch: Legislativo
+    organism: ParlamentoNavarra
+    short_name: "Parlamento Navarra — Leyes Forales"
+    binding_force: primaria
+    channel_id: bon
+    autonomo_relevance: 1.0
+    accountant_relevance: 1.0
+
+  - actor_id: NAV.DOCTRINAL.HF
+    jurisdiction: Foral_Nav
+    branch: Doctrinal
+    organism: HaciendaForal_Navarra
+    short_name: "Hacienda Foral Navarra — consultas"
+    binding_force: doctrinal_vinculante
+    channel_id: hf_navarra
+    autonomo_relevance: 1.0
+    accountant_relevance: 1.0
+
+# Total enumerated above: ~32 actors.
+# Remaining ~18 (CCAA expansion + foral TEAFs + minor reguladores) generated
+# from scripts/seed_actors.py using template entries; full enumeration in
+# the YAML loaded by orchestrator at runtime.

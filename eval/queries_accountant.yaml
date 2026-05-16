@@ -1,0 +1,173 @@
+# ──────────────────────────────────────────────────────────────────────
+# Eval set — accountant-audience queries (professional register).
+# 25 questions a tax/accounting professional would ask, with expected
+# citation chains the retriever should surface.
+# ──────────────────────────────────────────────────────────────────────
+
+queries:
+  - id: ac-001
+    audience: accountant
+    question: "Aplicabilidad y limitaciones de la libertad de amortización con creación de empleo en estimación directa."
+    expected_canonical_ids:
+      - ES.LEY.27.2014.art.102
+      - ES.LEY.35.2006.art.30
+      - LEVER.IRPF.libertad_amortizacion_creacion_empleo
+
+  - id: ac-002
+    audience: accountant
+    question: "Régimen de operaciones vinculadas: documentación obligatoria para cliente individual con su SLU."
+    expected_canonical_ids:
+      - ES.LEY.27.2014.art.18
+      - ES.RD.634.2015.art.13
+
+  - id: ac-003
+    audience: accountant
+    question: "Tratamiento contable e implicación fiscal del leasing financiero en PYMES."
+    expected_canonical_ids:
+      - ES.RD.1515.2007  # PGC PYMES
+      - ES.LEY.27.2014.art.106
+
+  - id: ac-004
+    audience: accountant
+    question: "Reserva de capitalización: cálculo y compatibilidad con reserva de nivelación."
+    expected_canonical_ids:
+      - ES.LEY.27.2014.art.25
+      - ES.LEY.27.2014.art.105
+
+  - id: ac-005
+    audience: accountant
+    question: "Doctrina TS sobre deducibilidad de retribución de socios trabajadores en sociedades patrimoniales."
+    expected_canonical_ids:
+      - ES.LEY.27.2014.art.15.f
+
+  - id: ac-006
+    audience: accountant
+    question: "Prorrata especial vs prorrata general: cuándo conviene optar."
+    expected_canonical_ids:
+      - ES.LEY.37.1992.art.103
+      - ES.LEY.37.1992.art.106
+
+  - id: ac-007
+    audience: accountant
+    question: "Modelo 720: obligación de información tras sentencia TJUE."
+    expected_canonical_ids:
+      - EU.STJUE.C.788.2019
+      - ES.LEY.7.2012
+
+  - id: ac-008
+    audience: accountant
+    question: "Tratamiento contable de las criptomonedas según ICAC."
+    expected_canonical_ids:
+      - ES.ICAC.RES.20231220.PGC
+
+  - id: ac-009
+    audience: accountant
+    question: "Pérdidas por deterioro de créditos comerciales: deducibilidad fiscal."
+    expected_canonical_ids:
+      - ES.LEY.27.2014.art.13
+      - ES.LEY.27.2014.art.13.1.a
+
+  - id: ac-010
+    audience: accountant
+    question: "Tributación cooperativas fiscalmente protegidas: tipo IS reducido y limitaciones."
+    expected_canonical_ids:
+      - ES.LEY.20.1990
+
+  - id: ac-011
+    audience: accountant
+    question: "TEAC unificación de criterio: deducibilidad del IVA soportado en vehículos turismo."
+    expected_canonical_ids:
+      - ES.LEY.37.1992.art.95
+      - ES.TEAC
+
+  - id: ac-012
+    audience: accountant
+    question: "Doctrina DGT sobre arrendamiento turístico: actividad económica vs inmobiliaria."
+    expected_canonical_ids:
+      - ES.LEY.35.2006.art.27.2
+
+  - id: ac-013
+    audience: accountant
+    question: "Régimen fiscal especial empresas reducida dimensión: requisitos para 2024."
+    expected_canonical_ids:
+      - ES.LEY.27.2014.art.101
+      - ES.LEY.27.2014.art.103
+
+  - id: ac-014
+    audience: accountant
+    question: "Tipo reducido IS para empresas de nueva creación: requisitos de actividad económica."
+    expected_canonical_ids:
+      - ES.LEY.27.2014.art.29.1
+
+  - id: ac-015
+    audience: accountant
+    question: "Deducción I+D+i: certificación motivada y compatibilidades."
+    expected_canonical_ids:
+      - ES.LEY.27.2014.art.35
+
+  - id: ac-016
+    audience: accountant
+    question: "Aplicación práctica de la directiva ATAD II sobre asimetrías híbridas en estructuras transfronterizas."
+    expected_canonical_ids:
+      - EU.DIR.2017.952
+      - ES.LEY.27.2014.art.15.j
+
+  - id: ac-017
+    audience: accountant
+    question: "Verifactu: obligaciones técnicas y plazo de adaptación de software."
+    expected_canonical_ids:
+      - ES.RD.1007.2023
+      - ES.OM.HFP.1177.2024
+
+  - id: ac-018
+    audience: accountant
+    question: "Diferencias permanentes y temporarias en el cálculo del impuesto diferido."
+    expected_canonical_ids:
+      - ES.RD.1514.2007
+      - ES.RD.1515.2007
+
+  - id: ac-019
+    audience: accountant
+    question: "Norma Foral Bizkaia: peculiaridades del IS para sociedades con sede en territorio común."
+    expected_canonical_ids:
+      - PV.NF.BIZ.11.2013
+
+  - id: ac-020
+    audience: accountant
+    question: "Régimen especial agrupaciones de interés económico (AIE)."
+    expected_canonical_ids:
+      - ES.LEY.27.2014.art.43
+
+  - id: ac-021
+    audience: accountant
+    question: "DGT consultas sobre Bizum: tratamiento como factura simplificada."
+    expected_canonical_ids:
+      - ES.LEY.37.1992.art.164
+
+  - id: ac-022
+    audience: accountant
+    question: "Sentencia TS sobre suministro de combustible en vehículo: regla del 50%."
+    expected_canonical_ids:
+      - ES.LEY.37.1992.art.95.3
+      - ES.STS
+
+  - id: ac-023
+    audience: accountant
+    question: "Ajuste extracontable por amortización fiscal acelerada PYMES en cuentas anuales."
+    expected_canonical_ids:
+      - ES.LEY.27.2014.art.103
+      - ES.RD.1515.2007
+
+  - id: ac-024
+    audience: accountant
+    question: "Tributación de las rentas inmobiliarias para no residentes."
+    expected_canonical_ids:
+      - ES.RDLEG.5.2004
+      - ES.RD.1776.2004
+
+  - id: ac-025
+    audience: accountant
+    question: "Estatuto del Trabajador Autónomo: criterio TRADE para autónomos económicamente dependientes."
+    expected_canonical_ids:
+      - ES.LEY.20.2007.art.11
+      - ES.LEY.20.2007.art.12

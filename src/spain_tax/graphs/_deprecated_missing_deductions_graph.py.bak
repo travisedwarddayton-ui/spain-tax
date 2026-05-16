@@ -1,0 +1,584 @@
+"""Answer the question: "which deductions am I missing?"
+
+Tool-callable LangGraph. When Qwen (or any router) detects this intent,
+it dispatches here with `{taxpayer_id, period_year, period_quarter?,
+audience?}`. The graph traverses the persisted :Deduction ontology +
+the tenant's :TaxpayerFact graph, computes Δquota for each candidate
+the taxpayer could claim but hasn't, and returns a ranked structured
+answer with citations + "info we'd need to unlock more" prompts.
+
+Topology — every parallel point is a Send fan-out:
+
+    load_taxpayer_context
+            │
+            ▼
+    list_already_claimed
+            │
+            ▼
+    enumerate_candidate_deductions
+            │ (Send fan-out over every :Deduction)
+            ▼
+    check_eligibility_one                  ─┐
+            │                                │ all candidates
+            ▼                                │ judged
+    diff_eligible_vs_claimed                ─┘
+            │
+            ▼ (Send fan-out over every missing eligible deduction)
+    evaluate_delta_for_one                  ─┐
+            │                                │ all evaluated
+            ▼                                │
+    rank_and_filter                         ─┘
+            │
+            ▼
+    identify_unknowns_to_unlock_more
+            │
+            ▼
+    render_answer
+            │
+            ▼
+    END
+
+Why a separate graph (vs reusing optimise_graph):
+  - Different question shape: "what am I missing" ≠ "rank everything"
+  - Focused output (top-N missing + actions) vs full optimisation table
+  - Includes "info we'd need to unlock more" — unique to this question
+  - Tool-callable; small JSON in/out so a router can wrap it
+  - Audit trail is per-call (every answer carries the evidence chain)
+
+Why NOT extend optimise_graph:
+  - optimise_graph is currently optimised for the wider audit + lever
+    branching. Adding "missing-only" branching there would mix concerns.
+  - This graph reuses optimise_graph's lever evaluator (no duplication
+    of the math); just frames the question differently.
+
+ENV:
+  MISSING_DEDS_TARGET_CONCURRENCY  default 16
+"""
+
+from __future__ import annotations
+import asyncio
+import json
+import os
+from typing import Optional
+
+from langgraph.graph import StateGraph, END
+from langgraph.constants import Send
+
+from spain_tax.graphs.state import (
+    MissingDeductionsState, TaxpayerProfile, EligibilityVerdict,
+    MissingDeductionResult,
+)
+
+
+_TARGET_SEM = asyncio.Semaphore(
+    int(os.environ.get("MISSING_DEDS_TARGET_CONCURRENCY", "16"))
+)
+
+
+# ═════════════════════════════════════════════════════════════════════
+# Phase A — load taxpayer context
+# ═════════════════════════════════════════════════════════════════════
+async def load_taxpayer_context(state: MissingDeductionsState) -> dict:
+    """Pull the latest TaxpayerAttribute values from the tenant graph
+    into a flat TaxpayerProfile dict."""
+    from spain_tax.services.falkor import query_tenant_graph
+
+    tid = state["taxpayer_id"]
+    # The tenant graph stores TaxpayerAttribute as nodes with
+    # `slug + value + period_year`. Pull the most recent value per slug.
+    rows = await query_tenant_graph(
+        tid,
+        """
+        MATCH (a:TaxpayerAttribute)
+        WHERE a.taxpayer_id = $tid
+          AND (a.period_year IS NULL OR a.period_year = $year)
+        RETURN a.slug AS slug, a.value AS value, a.value_kind AS kind
+        """,
+        {"tid": tid, "year": state["period_year"]},
+    )
+    raw: dict = {}
+    for r in rows:
+        v = r.get("value")
+        # Coerce by value_kind if available
+        k = (r.get("kind") or "").lower()
+        if k == "int":
+            try: v = int(v)
+            except Exception: pass
+        elif k == "float":
+            try: v = float(v)
+            except Exception: pass
+        elif k == "bool":
+            v = str(v).lower() in {"true", "1", "yes", "si", "sí"}
+        raw[r["slug"]] = v
+
+    # Map known top-level slugs into the TaxpayerProfile shape
+    known_top = {
+        "fiscal_residence_ccaa", "age", "civil_status", "is_disabled",
+        "disability_pct", "regimen_irpf", "regimen_iva", "entity_type",
+        "cnae_code", "facturacion_anual_eur",
+        "descendants_count", "descendants_under_3_count",
+        "descendants_with_disability_count", "ascendants_in_household_count",
+        "family_numerosa_category",
+    }
+    profile = TaxpayerProfile(
+        taxpayer_id=tid,
+        period_year=state["period_year"],
+        period_quarter=state.get("period_quarter"),
+        fiscal_residence_ccaa=raw.get("fiscal_residence_ccaa"),
+        age=raw.get("age"),
+        civil_status=raw.get("civil_status"),
+        is_disabled=raw.get("is_disabled"),
+        disability_pct=raw.get("disability_pct"),
+        regimen_irpf=raw.get("regimen_irpf"),
+        regimen_iva=raw.get("regimen_iva"),
+        entity_type=raw.get("entity_type"),
+        cnae_code=raw.get("cnae_code"),
+        facturacion_anual_eur=raw.get("facturacion_anual_eur"),
+        descendants_count=raw.get("descendants_count"),
+        descendants_under_3_count=raw.get("descendants_under_3_count"),
+        descendants_with_disability_count=raw.get("descendants_with_disability_count"),
+        ascendants_in_household_count=raw.get("ascendants_in_household_count"),
+        family_numerosa_category=raw.get("family_numerosa_category"),
+        extra_attrs={k: v for k, v in raw.items() if k not in known_top},
+    )
+    return {"profile": profile}
+
+
+async def list_already_claimed(state: MissingDeductionsState) -> dict:
+    """Per the tenant graph, which :Deduction has the taxpayer ALREADY
+    claimed for this period? Reads CLAIMED_UNDER + APPLIED edges."""
+    from spain_tax.services.falkor import query_tenant_graph
+
+    tid = state["taxpayer_id"]
+    year = state["period_year"]
+    rows = await query_tenant_graph(
+        tid,
+        """
+        MATCH (f:TaxpayerFact)-[:CLAIMED_UNDER]->(d:Deduction)
+        WHERE f.taxpayer_id = $tid AND f.period_year = $year
+        RETURN DISTINCT d.canonical_id AS cid
+        """,
+        {"tid": tid, "year": year},
+    )
+    claimed = {r["cid"] for r in rows if r.get("cid")}
+
+    # Also count APPLIED edges (taxpayer → :Lever → :Deduction)
+    try:
+        rows = await query_tenant_graph(
+            tid,
+            """
+            MATCH (t:Taxpayer {nif: $tid})-[:APPLIED]->(l:Lever)-[:IMPLEMENTS]->(d:Deduction)
+            WHERE t.period_year IS NULL OR t.period_year = $year
+            RETURN DISTINCT d.canonical_id AS cid
+            """,
+            {"tid": tid, "year": year},
+        )
+        for r in rows:
+            if r.get("cid"):
+                claimed.add(r["cid"])
+    except Exception:
+        pass
+
+    return {"already_claimed_canonical_ids": sorted(claimed)}
+
+
+# ═════════════════════════════════════════════════════════════════════
+# Phase B — enumerate candidates from the ontology
+# ═════════════════════════════════════════════════════════════════════
+async def enumerate_candidate_deductions(state: MissingDeductionsState) -> dict:
+    """Pull every :Deduction whose tax applies to this taxpayer.
+    Filtering by CCAA/regime/entity happens per-deduction in
+    check_eligibility_one — pre-filter here is conservative
+    (don't drop autonómicas of other CCAA we'd want to confirm)."""
+    from spain_tax.services.falkor import query_corpus
+
+    profile = state["profile"]
+    if not profile:
+        return {"candidate_canonical_ids": []}
+
+    # Tax universe: depend on regime
+    tax_universe = {"IRPF"}      # always
+    if profile.get("regimen_iva"):
+        tax_universe.add("IVA")
+    if profile.get("entity_type") in {"sl", "slu", "sa"}:
+        tax_universe.add("IS")
+    if profile.get("entity_type") in {"autonomo", "autonomo_trade", "persona_fisica"}:
+        tax_universe.add("RETA")
+        tax_universe.add("Patrimonio")
+        tax_universe.add("ISD")
+
+    rows = await query_corpus(
+        """
+        MATCH (d:Deduction)
+        WHERE d.tax IN $taxes
+        RETURN d.canonical_id AS cid
+        """,
+        {"taxes": sorted(tax_universe)},
+    )
+    return {"candidate_canonical_ids": sorted({r["cid"] for r in rows})}
+
+
+# ═════════════════════════════════════════════════════════════════════
+# Phase C — per-deduction eligibility (Send fan-out)
+# ═════════════════════════════════════════════════════════════════════
+def eligibility_dispatch(state: MissingDeductionsState) -> list[Send]:
+    return [Send("check_eligibility_one", {
+        "canonical_id": cid,
+        "profile":      state["profile"],
+    }) for cid in state.get("candidate_canonical_ids", [])]
+
+
+async def check_eligibility_one(payload: dict) -> dict:
+    from spain_tax.services.falkor import query_corpus
+    from spain_tax.services.deduction_eligibility import evaluate_eligibility
+
+    cid: str = payload["canonical_id"]
+    profile = payload["profile"]
+
+    async with _TARGET_SEM:
+        rows = await query_corpus(
+            """
+            MATCH (d:Deduction {canonical_id: $cid})
+            RETURN d.tax                  AS tax,
+                   coalesce(d.scope, '')  AS scope,
+                   coalesce(d.ccaa_scope, []) AS ccaa_scope,
+                   coalesce(d.regime_scope, []) AS regime_scope,
+                   coalesce(d.entity_scope, []) AS entity_scope,
+                   coalesce(d.requires_attributes, []) AS requires_attributes
+            """,
+            {"cid": cid},
+        )
+    if not rows:
+        return {"eligibility_verdicts": []}
+
+    d = {**rows[0], "canonical_id": cid}
+    verdict = evaluate_eligibility(profile, d)
+    return {"eligibility_verdicts": [verdict]}
+
+
+# ═════════════════════════════════════════════════════════════════════
+# Phase D — diff eligible vs already-claimed
+# ═════════════════════════════════════════════════════════════════════
+async def diff_eligible_vs_claimed(state: MissingDeductionsState) -> dict:
+    claimed = set(state.get("already_claimed_canonical_ids", []))
+    eligible = [v for v in state.get("eligibility_verdicts", []) if v["eligible"]]
+    missing = [v["canonical_id"] for v in eligible if v["canonical_id"] not in claimed]
+    return {"missing_canonical_ids": missing}
+
+
+# ═════════════════════════════════════════════════════════════════════
+# Phase E — evaluate Δquota for each missing deduction
+# ═════════════════════════════════════════════════════════════════════
+def evaluate_dispatch(state: MissingDeductionsState) -> list[Send]:
+    """One Send per missing deduction. Carries profile + verdict for context."""
+    verdicts = {v["canonical_id"]: v for v in state.get("eligibility_verdicts", [])}
+    return [Send("evaluate_delta_for_one", {
+        "canonical_id": cid,
+        "profile":      state["profile"],
+        "verdict":      verdicts.get(cid),
+        "already_claimed": cid in set(state.get("already_claimed_canonical_ids", [])),
+    }) for cid in state.get("missing_canonical_ids", [])]
+
+
+def _action_class(scope: str, formula_type: str,
+                    requires_election: bool) -> str:
+    """Map (scope, formula_type, election) → user-facing action label."""
+    if formula_type == "regime_choice" or requires_election:
+        return "opt_in"
+    if scope in {"base_imponible", "base_liquidable", "cuota_integra",
+                  "cuota_liquida"}:
+        return "claim_on_return"
+    if scope == "pagos_cuenta":
+        return "amend_pagos"
+    if scope == "timing":
+        return "file_election"
+    return "claim_on_return"
+
+
+def _form_for(tax: str, scope: str) -> str:
+    return {
+        ("IRPF", "cuota_integra"):  "100",
+        ("IRPF", "cuota_liquida"):  "100",
+        ("IRPF", "base_imponible"): "100",
+        ("IRPF", "base_liquidable"): "100",
+        ("IVA",  "cuota_integra"):  "303",
+        ("IVA",  "regime"):         "036",
+        ("IVA",  "timing"):         "036",
+        ("IS",   "cuota_integra"):  "200",
+        ("IS",   "base_imponible"): "200",
+        ("RETA", "pagos_cuenta"):   "RETA",
+        ("Patrimonio", "cuota_liquida"): "714",
+        ("ISD",  "cuota_liquida"):  "650",
+    }.get((tax, scope), "")
+
+
+async def evaluate_delta_for_one(payload: dict) -> dict:
+    from spain_tax.services.falkor import query_corpus
+    from spain_tax.services.lever_evaluators_generic import evaluate_from_template
+
+    cid: str = payload["canonical_id"]
+    profile = payload["profile"]
+    verdict: EligibilityVerdict = payload["verdict"]
+    already_claimed: bool = payload["already_claimed"]
+
+    async with _TARGET_SEM:
+        rows = await query_corpus(
+            """
+            MATCH (d:Deduction {canonical_id: $cid})
+            OPTIONAL MATCH (l:Lever)-[:IMPLEMENTS]->(d)
+            OPTIONAL MATCH (d)-[:CITES]->(n:Norm)
+            WITH d, l, collect(DISTINCT n.canonical_id) AS cites
+            RETURN coalesce(d.name, $cid)              AS name,
+                   coalesce(d.tax, '')                  AS tax,
+                   coalesce(d.scope, '')                AS scope,
+                   coalesce(d.formula_type, '')         AS formula_type,
+                   coalesce(d.formula_template_json, '{}') AS template_json,
+                   coalesce(d.description_es, '')       AS description_es,
+                   coalesce(l.canonical_id, '')         AS lever_cid,
+                   coalesce(l.requires_election, false) AS requires_election,
+                   cites                                AS citations
+            """,
+            {"cid": cid},
+        )
+    if not rows:
+        return {"evaluated_results": []}
+    r = rows[0]
+    citations = [c for c in (r.get("citations") or []) if c]
+
+    # Build the facts dict the dispatcher expects (top-level profile +
+    # extra_attrs flattened).
+    facts: dict = {k: v for k, v in profile.items() if k != "extra_attrs"}
+    facts.update(profile.get("extra_attrs") or {})
+
+    eval_result = {"delta_base_eur": 0.0, "delta_quota_eur": 0.0,
+                     "risk": "bajo", "citations": citations,
+                     "deadline_iso": None,
+                     "explanation_es": "(no lever evaluator wired)"}
+    if r["lever_cid"]:
+        try:
+            eval_result = await evaluate_from_template(
+                lever_canonical_id=r["lever_cid"],
+                formula_template_json=r["template_json"] or "{}",
+                formula_type=r["formula_type"] or "",
+                citations=citations,
+                taxpayer_facts=facts,
+            )
+        except Exception as e:
+            eval_result["explanation_es"] = f"evaluator error: {type(e).__name__}"
+
+    result = MissingDeductionResult(
+        canonical_id=cid,
+        name=r["name"],
+        tax=r["tax"],
+        scope=r["scope"],
+        delta_quota_eur=float(eval_result.get("delta_quota_eur") or 0.0),
+        delta_base_eur=float(eval_result.get("delta_base_eur") or 0.0),
+        risk=str(eval_result.get("risk") or "bajo"),
+        confidence=verdict["confidence"] if verdict else "low",
+        deadline_iso=eval_result.get("deadline_iso"),
+        action=_action_class(r["scope"], r["formula_type"], bool(r["requires_election"])),
+        form_code=_form_for(r["tax"], r["scope"]),
+        citations=citations,
+        explanation_es=str(eval_result.get("explanation_es") or "")[:400],
+        evidence_attributes=verdict["matched_attributes"] if verdict else [],
+        eligible_already_claimed=already_claimed,
+    )
+    return {"evaluated_results": [result]}
+
+
+# ═════════════════════════════════════════════════════════════════════
+# Phase F — rank, filter, identify unknowns
+# ═════════════════════════════════════════════════════════════════════
+async def rank_and_filter(state: MissingDeductionsState) -> dict:
+    threshold = float(state.get("delta_threshold_eur", 25.0))
+    max_n = int(state.get("max_results", 10))
+    results = state.get("evaluated_results", [])
+
+    # Sort by Δquota desc; if Δquota=0 fall back to Δbase / |Δ|
+    def _impact(r: MissingDeductionResult) -> float:
+        return max(r["delta_quota_eur"], r["delta_base_eur"] * 0.21)  # 21% rough IRPF top bracket
+
+    above = [r for r in results if _impact(r) >= threshold]
+    above.sort(key=_impact, reverse=True)
+    ranked = above[:max_n]
+
+    # Eligible-but-already-claimed are informational; surface separately
+    suppressed = [r for r in results if r["eligible_already_claimed"]]
+
+    return {"ranked_results": ranked, "suppressed_results": suppressed}
+
+
+async def identify_unknowns_to_unlock_more(state: MissingDeductionsState) -> dict:
+    """For each LOW-confidence verdict (missing required attrs), tally
+    how many additional deductions + estimated € would unlock if the
+    user told us that attribute. Returns the top 5 highest-impact
+    'data gaps' so the answer can prompt the user."""
+    verdicts = state.get("eligibility_verdicts", [])
+    results_by_cid = {r["canonical_id"]: r for r in state.get("evaluated_results", [])}
+
+    slug_unlocks: dict[str, dict] = {}
+    for v in verdicts:
+        if v["confidence"] != "low":
+            continue
+        for slug in v["missing_attributes"]:
+            d = slug_unlocks.setdefault(slug, {"slug": slug, "unlocks_n": 0,
+                                                 "unlocks_eur_max": 0.0,
+                                                 "example_deductions": []})
+            d["unlocks_n"] += 1
+            r = results_by_cid.get(v["canonical_id"])
+            if r:
+                d["unlocks_eur_max"] = max(d["unlocks_eur_max"], r["delta_quota_eur"])
+                if len(d["example_deductions"]) < 3:
+                    d["example_deductions"].append(v["canonical_id"])
+    ranked = sorted(slug_unlocks.values(),
+                       key=lambda x: (-x["unlocks_n"], -x["unlocks_eur_max"]))
+    return {"unknowns_to_unlock_more": ranked[:5]}
+
+
+# ═════════════════════════════════════════════════════════════════════
+# Phase G — render answer
+# ═════════════════════════════════════════════════════════════════════
+async def render_answer(state: MissingDeductionsState) -> dict:
+    ranked   = state.get("ranked_results", [])
+    suppress = state.get("suppressed_results", [])
+    unknowns = state.get("unknowns_to_unlock_more", [])
+    profile  = state.get("profile") or {}
+    audience = state.get("audience") or "autonomo"
+
+    total_eur = sum(r["delta_quota_eur"] for r in ranked)
+
+    answer_json = {
+        "taxpayer_id":               state["taxpayer_id"],
+        "period_year":               state["period_year"],
+        "audience":                  audience,
+        "profile_summary": {
+            "ccaa":         profile.get("fiscal_residence_ccaa"),
+            "regimen_irpf": profile.get("regimen_irpf"),
+            "regimen_iva":  profile.get("regimen_iva"),
+            "entity_type":  profile.get("entity_type"),
+        },
+        "already_claimed_count":     len(state.get("already_claimed_canonical_ids", [])),
+        "missing_deductions_count":  len(ranked),
+        "potential_savings_eur":     round(total_eur, 2),
+        "missing_deductions":        ranked,
+        "already_claimed_eligible":  suppress,
+        "data_gaps_to_unlock_more":  unknowns,
+    }
+
+    # Markdown narrative — what an autónomo would read
+    lines = [
+        f"# Deducciones que te faltan — período {state['period_year']}",
+        "",
+        f"**Perfil:** {profile.get('fiscal_residence_ccaa','?')} · "
+        f"{profile.get('regimen_irpf','?')} · {profile.get('entity_type','?')}",
+        "",
+        f"**Resumen:** {len(ranked)} deducciones aplicables que no has reclamado. "
+        f"Ahorro potencial estimado: **€{total_eur:,.0f}**.",
+        "",
+        "## Top deducciones a reclamar",
+        "",
+    ]
+    if not ranked:
+        lines.append("_(no se han identificado deducciones reclamables por encima del umbral)_")
+    for i, r in enumerate(ranked, 1):
+        lines.append(f"### {i}. {r['name']}  — €{r['delta_quota_eur']:,.0f}")
+        lines.append(f"- **acción:** `{r['action']}`  · **modelo:** {r['form_code'] or '—'}  "
+                       f"· **riesgo:** {r['risk']}  · **confianza:** {r['confidence']}")
+        lines.append(f"- {r['explanation_es']}")
+        if r["citations"]:
+            cites = ", ".join(f"`{c}`" for c in r["citations"][:4])
+            lines.append(f"- **base legal:** {cites}")
+        if r["evidence_attributes"]:
+            lines.append(f"- **datos que la activan:** "
+                         f"{', '.join(r['evidence_attributes'][:5])}")
+        if r["deadline_iso"]:
+            lines.append(f"- ⏰ **plazo:** {r['deadline_iso']}")
+        lines.append("")
+
+    if suppress:
+        lines.append("## Ya reclamadas (informativo)")
+        for r in suppress[:5]:
+            lines.append(f"- {r['name']}")
+        lines.append("")
+
+    if unknowns:
+        lines.append("## Datos que nos faltan para encontrar más")
+        for u in unknowns:
+            lines.append(f"- Si nos dices **`{u['slug']}`**, "
+                         f"podríamos evaluar **{u['unlocks_n']}** deducciones adicionales "
+                         f"(la mayor: €{u['unlocks_eur_max']:,.0f}). "
+                         f"Ejemplos: {', '.join(f'`{e}`' for e in u['example_deductions'][:2])}")
+        lines.append("")
+
+    return {"answer_json": answer_json, "answer_md": "\n".join(lines)}
+
+
+# ═════════════════════════════════════════════════════════════════════
+# Build the graph
+# ═════════════════════════════════════════════════════════════════════
+def build_missing_deductions_graph():
+    g = StateGraph(MissingDeductionsState)
+    g.add_node("load_taxpayer_context",            load_taxpayer_context)
+    g.add_node("list_already_claimed",             list_already_claimed)
+    g.add_node("enumerate_candidate_deductions",   enumerate_candidate_deductions)
+    g.add_node("check_eligibility_one",            check_eligibility_one)
+    g.add_node("diff_eligible_vs_claimed",         diff_eligible_vs_claimed)
+    g.add_node("evaluate_delta_for_one",           evaluate_delta_for_one)
+    g.add_node("rank_and_filter",                  rank_and_filter)
+    g.add_node("identify_unknowns_to_unlock_more", identify_unknowns_to_unlock_more)
+    g.add_node("render_answer",                    render_answer)
+
+    g.set_entry_point("load_taxpayer_context")
+    g.add_edge("load_taxpayer_context",            "list_already_claimed")
+    g.add_edge("list_already_claimed",             "enumerate_candidate_deductions")
+    g.add_conditional_edges("enumerate_candidate_deductions",
+                              eligibility_dispatch, ["check_eligibility_one"])
+    g.add_edge("check_eligibility_one",            "diff_eligible_vs_claimed")
+    g.add_conditional_edges("diff_eligible_vs_claimed",
+                              evaluate_dispatch, ["evaluate_delta_for_one"])
+    g.add_edge("evaluate_delta_for_one",           "rank_and_filter")
+    g.add_edge("rank_and_filter",                  "identify_unknowns_to_unlock_more")
+    g.add_edge("identify_unknowns_to_unlock_more", "render_answer")
+    g.add_edge("render_answer",                    END)
+    return g
+
+
+# ═════════════════════════════════════════════════════════════════════
+# Tool entry — for Qwen / API / MCP to call directly
+# ═════════════════════════════════════════════════════════════════════
+async def answer_missing_deductions(
+    taxpayer_id: str,
+    period_year: int,
+    period_quarter: Optional[int] = None,
+    audience: str = "autonomo",
+    delta_threshold_eur: float = 25.0,
+    max_results: int = 10,
+) -> dict:
+    """Single tool-callable entry. Returns
+    {answer_json: {...}, answer_md: "..."}.
+    """
+    graph = build_missing_deductions_graph().compile()
+    initial: MissingDeductionsState = {
+        "taxpayer_id":                  taxpayer_id,
+        "period_year":                  period_year,
+        "period_quarter":               period_quarter,
+        "audience":                     audience,
+        "delta_threshold_eur":          delta_threshold_eur,
+        "max_results":                  max_results,
+        "profile":                      None,
+        "already_claimed_canonical_ids": [],
+        "candidate_canonical_ids":      [],
+        "eligibility_verdicts":         [],
+        "missing_canonical_ids":        [],
+        "evaluated_results":            [],
+        "ranked_results":               [],
+        "suppressed_results":           [],
+        "unknowns_to_unlock_more":      [],
+        "answer_json":                  None,
+        "answer_md":                    None,
+    }
+    final = await graph.ainvoke(initial, {"recursion_limit": 400})
+    return {
+        "answer_json": final.get("answer_json"),
+        "answer_md":   final.get("answer_md"),
+    }

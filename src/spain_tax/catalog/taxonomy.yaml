@@ -1,0 +1,283 @@
+# ──────────────────────────────────────────────────────────────────────
+# Spain tax taxonomy v2 — DATA-DRIVEN (~60 nodes).
+#
+# Built from the corpus profile at docs/profile-corpus-2026-05-15.md:
+# every leaf passes one of two tests:
+#
+#   (A) topical mass: ≥30 apartados in the corpus contain its trigger phrases
+#   (B) lever-anchored: the leaf is the statutory anchor of a :Lever
+#
+# Type-A leaves organise where rules LIVE. Type-B leaves point at the
+# specific decision points where tax-savings happen (suministros vivienda,
+# criterio caja, etc.) — these tend to be 1-2 apartados each but they're
+# the surface levers operate against.
+#
+# Cut from the v1 120-leaf draft (all justified by the profile):
+#   - 13 MODELOS.* leaves     →  use :Form / :Casilla layer (already exists)
+#   - PGC: 10 → 8             →  dropped marco_conceptual + normas_registro (low signal)
+#   - IVA.EXENCIONES: 4 → 1   →  body-keyword disambiguation handles the sub-types
+#   - IVA.TIPO: 3 → 1         →  scalar tipo_pct property does the job
+#   - IVA.DEDUCCIONES: 4 → 1
+#   - IS.BASE_IMPONIBLE: 4 → 1
+#   - IRPF.RT: 6 → 1          →  RT is accountant-scoped, no autónomo levers
+# ──────────────────────────────────────────────────────────────────────
+
+categories:
+
+  # ════════════════════════════════════════════════════════════════════
+  #  TAX ROOTS  (13)  —  one per main impuesto / cuerpo normativo
+  # ════════════════════════════════════════════════════════════════════
+  - {id: IRPF, name: "Impuesto sobre la Renta de las Personas Físicas", parent: null, tax: IRPF, scope: both,
+     keywords: ["IRPF", "impuesto sobre la renta de las personas físicas"],
+     anchor_norms: ["ES.LEY.35.2006", "ES.RD.439.2007"]}
+
+  - {id: IS, name: "Impuesto sobre Sociedades", parent: null, tax: IS, scope: accountant,
+     keywords: ["impuesto sobre sociedades"],
+     anchor_norms: ["ES.LEY.27.2014"]}
+
+  - {id: IVA, name: "Impuesto sobre el Valor Añadido", parent: null, tax: IVA, scope: both,
+     keywords: ["IVA", "impuesto sobre el valor añadido"],
+     anchor_norms: ["ES.LEY.37.1992", "ES.RD.1624.1992"]}
+
+  - {id: LGT, name: "Ley General Tributaria — procedimiento", parent: null, tax: LGT, scope: both,
+     keywords: ["ley general tributaria", "LGT", "procedimientos tributarios"],
+     anchor_norms: ["ES.LEY.58.2003", "ES.RD.1065.2007", "ES.RD.520.2005", "ES.RD.939.2005", "ES.RD.2063.2004"]}
+
+  - {id: RETA, name: "Régimen Especial Trabajadores Autónomos", parent: null, tax: RETA, scope: autonomo,
+     keywords: ["RETA", "trabajadores autónomos", "trabajadores por cuenta propia"],
+     anchor_norms: ["ES.LEY.20.2007", "ES.RDLEG.8.2015", "ES.RD.504.2022"]}
+
+  - {id: PGC, name: "Plan General de Contabilidad", parent: null, tax: PGC, scope: accountant,
+     keywords: ["plan general de contabilidad", "PGC", "principios contables"],
+     anchor_norms: ["ES.RD.1514.2007", "ES.RD.1515.2007"]}
+
+  - {id: ITPAJD, name: "ITP y Actos Jurídicos Documentados", parent: null, tax: ITPAJD, scope: both,
+     keywords: ["transmisiones patrimoniales onerosas", "actos jurídicos documentados", "operaciones societarias"],
+     anchor_norms: ["ES.RDLEG.1.1993"]}
+
+  - {id: ISD, name: "Sucesiones y Donaciones", parent: null, tax: ISD, scope: both,
+     keywords: ["sucesiones y donaciones", "ISD"],
+     anchor_norms: ["ES.LEY.29.1987"]}
+
+  - {id: IRNR, name: "Impuesto sobre la Renta de no Residentes", parent: null, tax: IRNR, scope: both,
+     keywords: ["IRNR", "renta de no residentes", "no residentes"],
+     anchor_norms: ["ES.RDLEG.5.2004"]}
+
+  - {id: IIEE, name: "Impuestos Especiales", parent: null, tax: IIEE, scope: accountant,
+     keywords: ["impuestos especiales", "alcohol", "hidrocarburos", "tabacos"],
+     anchor_norms: ["ES.LEY.38.1992"]}
+
+  - {id: IP, name: "Impuesto sobre el Patrimonio", parent: null, tax: IP, scope: both,
+     keywords: ["impuesto sobre el patrimonio"],
+     anchor_norms: ["ES.LEY.19.1991"]}
+
+  - {id: TRLRHL, name: "Haciendas Locales (IBI/IAE/Plusvalía)", parent: null, tax: TRLRHL, scope: both,
+     keywords: ["haciendas locales", "IBI", "IAE", "impuesto sobre el incremento del valor de los terrenos", "plusvalía municipal"],
+     anchor_norms: ["ES.RDLEG.2.2004"]}
+
+  - {id: LSC, name: "Ley de Sociedades de Capital", parent: null, tax: LSC, scope: accountant,
+     keywords: ["sociedades de capital", "SL", "SLU", "SA", "junta general"],
+     anchor_norms: ["ES.RDLEG.1.2010"]}
+
+  # ════════════════════════════════════════════════════════════════════
+  #  IRPF subtree  (12 leaves)
+  # ════════════════════════════════════════════════════════════════════
+  - {id: IRPF.RT, name: "Rendimientos del trabajo", parent: IRPF, tax: IRPF, scope: both,
+     keywords: ["rendimientos del trabajo", "rendimientos íntegros del trabajo", "retribuciones en especie", "indemnizaciones por despido"],
+     anchor_norms: ["ES.LEY.35.2006.art.17", "ES.LEY.35.2006.art.18", "ES.LEY.35.2006.art.19", "ES.LEY.35.2006.art.20"]}
+
+  - {id: IRPF.RC, name: "Rendimientos del capital (mobiliario + inmobiliario)", parent: IRPF, tax: IRPF, scope: both,
+     keywords: ["rendimientos del capital mobiliario", "rendimientos del capital inmobiliario", "arrendamiento de bienes inmuebles", "intereses", "dividendos"],
+     anchor_norms: ["ES.LEY.35.2006.art.21", "ES.LEY.35.2006.art.22", "ES.LEY.35.2006.art.23", "ES.LEY.35.2006.art.24", "ES.LEY.35.2006.art.25", "ES.LEY.35.2006.art.26"]}
+
+  # ── IRPF.RAE — autónomo decision core ────────────────────────────────
+  - {id: IRPF.RAE, name: "Rendimientos de actividades económicas", parent: IRPF, tax: IRPF, scope: autonomo,
+     keywords: ["rendimientos de actividades económicas", "actividad económica", "ordenación por cuenta propia"],
+     anchor_norms: ["ES.LEY.35.2006.art.27", "ES.LEY.35.2006.art.28", "ES.LEY.35.2006.art.29", "ES.LEY.35.2006.art.30", "ES.LEY.35.2006.art.31", "ES.LEY.35.2006.art.32"]}
+  - {id: IRPF.RAE.modulos, name: "Estimación objetiva (módulos)", parent: IRPF.RAE, tax: IRPF, scope: autonomo,
+     keywords: ["estimación objetiva", "signos, índices o módulos", "módulos"],
+     anchor_norms: ["ES.LEY.35.2006.art.31", "ES.RD.439.2007.art.32", "ES.RD.439.2007.art.33", "ES.RD.439.2007.art.34", "ES.RD.439.2007.art.35", "ES.RD.439.2007.art.36", "ES.RD.439.2007.art.37"]}
+  - {id: IRPF.RAE.gastos_dificil_just, name: "Gastos de difícil justificación (5%, tope 2.000€)", parent: IRPF.RAE, tax: IRPF, scope: autonomo,
+     keywords: ["gastos de difícil justificación", "5 por ciento", "2.000 euros anuales"],
+     anchor_norms: ["ES.LEY.35.2006.art.30", "ES.RD.439.2007.art.30"]}
+  - {id: IRPF.RAE.suministros_vivienda, name: "Suministros vivienda parcialmente afecta (30%)", parent: IRPF.RAE, tax: IRPF, scope: autonomo,
+     keywords: ["suministros de la vivienda", "30 por ciento de la parte proporcional", "agua, gas, electricidad, telefonía e Internet"],
+     anchor_norms: ["ES.LEY.35.2006.art.30"]}
+  - {id: IRPF.RAE.dietas_manutencion, name: "Dietas de manutención (autónomo)", parent: IRPF.RAE, tax: IRPF, scope: autonomo,
+     keywords: ["gastos de manutención", "manutención del propio contribuyente", "establecimientos de restauración y hostelería", "medios electrónicos de pago"],
+     anchor_norms: ["ES.LEY.35.2006.art.30", "ES.RD.439.2007.art.9"]}
+  - {id: IRPF.RAE.criterio_caja, name: "Criterio de cobros y pagos", parent: IRPF.RAE, tax: IRPF, scope: autonomo,
+     keywords: ["criterio de cobros y pagos", "criterio de caja", "imputación temporal"],
+     anchor_norms: ["ES.RD.439.2007.art.7"]}
+  - {id: IRPF.RAE.vehiculo_uso_mixto, name: "Vehículos turismo de uso mixto", parent: IRPF.RAE, tax: IRPF, scope: autonomo,
+     keywords: ["vehículos de turismo", "uso mixto", "agentes comerciales", "actividad de transporte"],
+     anchor_norms: ["ES.LEY.35.2006.art.29", "ES.LEY.37.1992.art.95"]}
+  - {id: IRPF.RAE.amortizacion_acelerada, name: "Amortización acelerada PYMES + libertad amortización", parent: IRPF.RAE, tax: IRPF, scope: autonomo,
+     keywords: ["amortización acelerada", "libertad de amortización", "creación de empleo", "elementos nuevos del inmovilizado"],
+     anchor_norms: ["ES.LEY.27.2014.art.102", "ES.LEY.27.2014.art.103"]}
+
+  # ── IRPF estructura  ────────────────────────────────────────────────
+  - {id: IRPF.GP, name: "Ganancias y pérdidas patrimoniales", parent: IRPF, tax: IRPF, scope: both,
+     keywords: ["ganancias y pérdidas patrimoniales", "alteración en la composición del patrimonio", "exención por reinversión"],
+     anchor_norms: ["ES.LEY.35.2006.art.33", "ES.LEY.35.2006.art.34", "ES.LEY.35.2006.art.35", "ES.LEY.35.2006.art.36", "ES.LEY.35.2006.art.37", "ES.LEY.35.2006.art.38", "ES.LEY.35.2006.art.39"]}
+  - {id: IRPF.BL, name: "Base liquidable + mínimo personal y familiar", parent: IRPF, tax: IRPF, scope: both,
+     keywords: ["base liquidable", "mínimo personal y familiar", "mínimo del contribuyente", "aportaciones a planes de pensiones"],
+     anchor_norms: ["ES.LEY.35.2006.art.50", "ES.LEY.35.2006.art.51", "ES.LEY.35.2006.art.55", "ES.LEY.35.2006.art.56", "ES.LEY.35.2006.art.57", "ES.LEY.35.2006.art.58", "ES.LEY.35.2006.art.59", "ES.LEY.35.2006.art.60", "ES.LEY.35.2006.art.61"]}
+  - {id: IRPF.RENTAS_EXENTAS, name: "Rentas exentas (LIRPF art. 7)", parent: IRPF, tax: IRPF, scope: both,
+     keywords: ["rentas exentas", "estarán exentas las siguientes rentas"],
+     anchor_norms: ["ES.LEY.35.2006.art.7"]}
+  - {id: IRPF.ATRIBUCION_RENTAS, name: "Atribución de rentas (CB / SC)", parent: IRPF, tax: IRPF, scope: both,
+     keywords: ["atribución de rentas", "comunidades de bienes", "sociedades civiles", "entidades sin personalidad jurídica"],
+     anchor_norms: ["ES.LEY.35.2006.art.8", "ES.LEY.35.2006.art.86", "ES.LEY.35.2006.art.87", "ES.LEY.35.2006.art.88", "ES.LEY.35.2006.art.89", "ES.LEY.35.2006.art.90"]}
+  - {id: IRPF.RETENCIONES, name: "Retenciones, ingresos a cuenta y pagos fraccionados", parent: IRPF, tax: IRPF, scope: both,
+     keywords: ["retenciones e ingresos a cuenta", "tipo de retención", "pagos fraccionados"],
+     anchor_norms: ["ES.LEY.35.2006.art.99", "ES.LEY.35.2006.art.100", "ES.LEY.35.2006.art.101", "ES.RD.439.2007.art.74", "ES.RD.439.2007.art.75", "ES.RD.439.2007.art.76", "ES.RD.439.2007.art.77", "ES.RD.439.2007.art.78", "ES.RD.439.2007.art.79", "ES.RD.439.2007.art.80"]}
+  - {id: IRPF.AUTONOMICO, name: "Tarifa y deducciones autonómicas", parent: IRPF, tax: IRPF, scope: both,
+     keywords: ["escala autonómica", "deducciones aprobadas por la Comunidad Autónoma", "Comunidad Autónoma de residencia"],
+     anchor_norms: ["ES.LEY.35.2006.art.74", "ES.LEY.35.2006.art.76", "ES.LEY.35.2006.art.77"]}
+  - {id: IRPF.CEUTA_MELILLA, name: "Régimen Ceuta y Melilla", parent: IRPF, tax: IRPF, scope: both,
+     keywords: ["Ceuta y Melilla", "rentas obtenidas en Ceuta o Melilla"],
+     anchor_norms: ["ES.LEY.35.2006.art.68", "ES.LEY.35.2006.art.71"]}
+
+  # ════════════════════════════════════════════════════════════════════
+  #  IS subtree  (7 leaves)
+  # ════════════════════════════════════════════════════════════════════
+  - {id: IS.OPERACIONES_VINCULADAS, name: "Operaciones vinculadas (art. 18)", parent: IS, tax: IS, scope: accountant,
+     keywords: ["operaciones vinculadas", "valor de mercado", "documentación específica"],
+     anchor_norms: ["ES.LEY.27.2014.art.18"]}
+  - {id: IS.CONSOLIDACION, name: "Consolidación fiscal", parent: IS, tax: IS, scope: accountant,
+     keywords: ["consolidación fiscal", "grupo fiscal", "entidad dominante"],
+     anchor_norms: ["ES.LEY.27.2014.art.55", "ES.LEY.27.2014.art.56", "ES.LEY.27.2014.art.57", "ES.LEY.27.2014.art.58", "ES.LEY.27.2014.art.59", "ES.LEY.27.2014.art.60", "ES.LEY.27.2014.art.61", "ES.LEY.27.2014.art.62", "ES.LEY.27.2014.art.63", "ES.LEY.27.2014.art.64", "ES.LEY.27.2014.art.65", "ES.LEY.27.2014.art.66", "ES.LEY.27.2014.art.67", "ES.LEY.27.2014.art.68", "ES.LEY.27.2014.art.69", "ES.LEY.27.2014.art.70", "ES.LEY.27.2014.art.71", "ES.LEY.27.2014.art.72", "ES.LEY.27.2014.art.73", "ES.LEY.27.2014.art.74", "ES.LEY.27.2014.art.75"]}
+  - {id: IS.DOBLE_IMPOSICION, name: "Doble imposición (interna + internacional)", parent: IS, tax: IS, scope: accountant,
+     keywords: ["doble imposición", "deducciones para evitar la doble imposición"],
+     anchor_norms: ["ES.LEY.27.2014.art.21", "ES.LEY.27.2014.art.22", "ES.LEY.27.2014.art.31", "ES.LEY.27.2014.art.32"]}
+  - {id: IS.BIN, name: "Compensación de bases imponibles negativas", parent: IS, tax: IS, scope: accountant,
+     keywords: ["compensación de bases imponibles negativas", "bases imponibles negativas pendientes"],
+     anchor_norms: ["ES.LEY.27.2014.art.26"]}
+  - {id: IS.RESERVA_CAPITALIZACION, name: "Reserva de capitalización + nivelación", parent: IS, tax: IS, scope: accountant,
+     keywords: ["reserva de capitalización", "reserva de nivelación"],
+     anchor_norms: ["ES.LEY.27.2014.art.25", "ES.LEY.27.2014.art.105"]}
+  - {id: IS.PYMES, name: "Régimen ERD/PYMES + transformación a SL", parent: IS, tax: IS, scope: accountant,
+     keywords: ["empresas de reducida dimensión", "ERD", "10 millones de euros"],
+     anchor_norms: ["ES.LEY.27.2014.art.29", "ES.LEY.27.2014.art.101", "ES.LEY.27.2014.art.102", "ES.LEY.27.2014.art.103", "ES.LEY.27.2014.art.104", "ES.LEY.27.2014.art.105", "ES.RDLEG.1.2010.art.1"]}
+  - {id: IS.ESFL, name: "Entidades sin fines lucrativos", parent: IS, tax: IS, scope: accountant,
+     keywords: ["entidades sin fines lucrativos", "fundaciones", "asociaciones declaradas de utilidad pública"],
+     anchor_norms: ["ES.LEY.27.2014.art.9"]}
+
+  # ════════════════════════════════════════════════════════════════════
+  #  IVA subtree  (10 leaves)
+  # ════════════════════════════════════════════════════════════════════
+  - {id: IVA.HECHO_IMPONIBLE, name: "Hecho imponible (entregas, servicios, ICE, importaciones)", parent: IVA, tax: IVA, scope: accountant,
+     keywords: ["entregas de bienes", "prestaciones de servicios", "adquisiciones intracomunitarias", "importaciones de bienes"],
+     anchor_norms: ["ES.LEY.37.1992.art.4", "ES.LEY.37.1992.art.8", "ES.LEY.37.1992.art.11", "ES.LEY.37.1992.art.13"]}
+  - {id: IVA.EXENCIONES, name: "Exenciones IVA (sanitaria, educativa, financiera, inmobiliaria…)", parent: IVA, tax: IVA, scope: both,
+     keywords: ["estarán exentas", "exenciones del impuesto", "asistencia sanitaria", "enseñanza", "operaciones financieras", "arrendamientos de viviendas"],
+     anchor_norms: ["ES.LEY.37.1992.art.20", "ES.LEY.37.1992.art.21", "ES.LEY.37.1992.art.22", "ES.LEY.37.1992.art.23", "ES.LEY.37.1992.art.24", "ES.LEY.37.1992.art.25"]}
+  - {id: IVA.INTRACOMUNITARIO, name: "Operaciones intracomunitarias (ROI)", parent: IVA, tax: IVA, scope: accountant,
+     keywords: ["adquisiciones intracomunitarias", "entregas intracomunitarias", "ROI", "Operadores Intracomunitarios"],
+     anchor_norms: ["ES.LEY.37.1992.art.13", "ES.LEY.37.1992.art.15", "ES.LEY.37.1992.art.25"]}
+  - {id: IVA.PRORRATA, name: "Prorrata + regularización deducciones", parent: IVA, tax: IVA, scope: accountant,
+     keywords: ["regla de prorrata", "prorrata general", "prorrata especial", "regularización de las deducciones", "bienes de inversión"],
+     anchor_norms: ["ES.LEY.37.1992.art.104", "ES.LEY.37.1992.art.105", "ES.LEY.37.1992.art.106", "ES.LEY.37.1992.art.107", "ES.LEY.37.1992.art.108", "ES.LEY.37.1992.art.109", "ES.LEY.37.1992.art.110"]}
+  - {id: IVA.TIPO, name: "Tipos impositivos (4% / 10% / 21%)", parent: IVA, tax: IVA, scope: both,
+     keywords: ["21 por ciento", "10 por ciento", "4 por ciento", "tipo impositivo", "tipo reducido", "tipo superreducido"],
+     anchor_norms: ["ES.LEY.37.1992.art.90", "ES.LEY.37.1992.art.91"]}
+  - {id: IVA.REG_ESP, name: "Regímenes especiales IVA", parent: IVA, tax: IVA, scope: both,
+     keywords: ["régimen especial", "regímenes especiales"],
+     anchor_norms: ["ES.LEY.37.1992.art.120"]}
+  - {id: IVA.REG_ESP.simplificado, name: "Régimen simplificado", parent: IVA.REG_ESP, tax: IVA, scope: autonomo,
+     keywords: ["régimen simplificado", "estimación objetiva en el IVA"],
+     anchor_norms: ["ES.LEY.37.1992.art.122", "ES.LEY.37.1992.art.123"]}
+  - {id: IVA.REG_ESP.recargo_equivalencia, name: "Recargo de equivalencia", parent: IVA.REG_ESP, tax: IVA, scope: autonomo,
+     keywords: ["recargo de equivalencia", "comerciantes minoristas"],
+     anchor_norms: ["ES.LEY.37.1992.art.148", "ES.LEY.37.1992.art.149", "ES.LEY.37.1992.art.150", "ES.LEY.37.1992.art.151", "ES.LEY.37.1992.art.152", "ES.LEY.37.1992.art.153", "ES.LEY.37.1992.art.154", "ES.LEY.37.1992.art.155", "ES.LEY.37.1992.art.156", "ES.LEY.37.1992.art.157", "ES.LEY.37.1992.art.158", "ES.LEY.37.1992.art.159", "ES.LEY.37.1992.art.160", "ES.LEY.37.1992.art.161", "ES.LEY.37.1992.art.162", "ES.RD.1624.1992.art.59"]}
+  - {id: IVA.REG_ESP.criterio_caja, name: "Criterio de caja", parent: IVA.REG_ESP, tax: IVA, scope: autonomo,
+     keywords: ["régimen especial del criterio de caja", "criterio de caja", "límite de 2.000.000"],
+     anchor_norms: ["ES.LEY.37.1992.art.163", "ES.RD.1624.1992.art.61"]}
+  - {id: IVA.REG_ESP.agencias_viajes, name: "Agencias de viajes (REAV)", parent: IVA.REG_ESP, tax: IVA, scope: accountant,
+     keywords: ["régimen especial de las agencias de viajes"],
+     anchor_norms: ["ES.LEY.37.1992.art.141", "ES.LEY.37.1992.art.142", "ES.LEY.37.1992.art.143", "ES.LEY.37.1992.art.144", "ES.LEY.37.1992.art.145", "ES.LEY.37.1992.art.146", "ES.LEY.37.1992.art.147"]}
+
+  # ════════════════════════════════════════════════════════════════════
+  #  LGT subtree  (10 leaves)  —  procedural law
+  # ════════════════════════════════════════════════════════════════════
+  - {id: LGT.INSPECCION, name: "Procedimiento de inspección", parent: LGT, tax: LGT, scope: both,
+     keywords: ["procedimiento de inspección", "actuaciones inspectoras", "actas de inspección"],
+     anchor_norms: ["ES.LEY.58.2003.art.141", "ES.LEY.58.2003.art.142", "ES.LEY.58.2003.art.143", "ES.LEY.58.2003.art.144", "ES.LEY.58.2003.art.145", "ES.LEY.58.2003.art.146", "ES.LEY.58.2003.art.147", "ES.LEY.58.2003.art.148", "ES.LEY.58.2003.art.149", "ES.LEY.58.2003.art.150"]}
+  - {id: LGT.SANCIONADOR, name: "Procedimiento sancionador (infracciones + sanciones)", parent: LGT, tax: LGT, scope: both,
+     keywords: ["infracciones tributarias", "sanciones tributarias", "procedimiento sancionador"],
+     anchor_norms: ["ES.LEY.58.2003.art.183", "ES.LEY.58.2003.art.191", "ES.LEY.58.2003.art.192", "ES.LEY.58.2003.art.193", "ES.LEY.58.2003.art.194", "ES.LEY.58.2003.art.195", "ES.LEY.58.2003.art.196", "ES.LEY.58.2003.art.197", "ES.LEY.58.2003.art.198", "ES.LEY.58.2003.art.199", "ES.LEY.58.2003.art.200", "ES.LEY.58.2003.art.201", "ES.LEY.58.2003.art.202", "ES.LEY.58.2003.art.203"]}
+  - {id: LGT.RECLAMACION_EA, name: "Reclamación económico-administrativa (TEAC/TEAR)", parent: LGT, tax: LGT, scope: both,
+     keywords: ["reclamación económico-administrativa", "TEAC", "TEAR", "tribunal económico"],
+     anchor_norms: ["ES.LEY.58.2003.art.226", "ES.LEY.58.2003.art.227", "ES.LEY.58.2003.art.228", "ES.LEY.58.2003.art.229"]}
+  - {id: LGT.RECAUDACION, name: "Recaudación (período voluntario + ejecutivo)", parent: LGT, tax: LGT, scope: both,
+     keywords: ["período voluntario", "período ejecutivo", "recaudación tributaria"],
+     anchor_norms: ["ES.LEY.58.2003.art.160", "ES.LEY.58.2003.art.161", "ES.LEY.58.2003.art.162", "ES.LEY.58.2003.art.163"]}
+  - {id: LGT.RECURSO_REPOSICION, name: "Recurso de reposición", parent: LGT, tax: LGT, scope: both,
+     keywords: ["recurso de reposición"],
+     anchor_norms: ["ES.LEY.58.2003.art.222", "ES.LEY.58.2003.art.223", "ES.LEY.58.2003.art.224", "ES.LEY.58.2003.art.225"]}
+  - {id: LGT.COMPROBACION_LIMITADA, name: "Comprobación limitada", parent: LGT, tax: LGT, scope: both,
+     keywords: ["comprobación limitada"],
+     anchor_norms: ["ES.LEY.58.2003.art.136", "ES.LEY.58.2003.art.137", "ES.LEY.58.2003.art.138", "ES.LEY.58.2003.art.139", "ES.LEY.58.2003.art.140"]}
+  - {id: LGT.APREMIO, name: "Procedimiento de apremio", parent: LGT, tax: LGT, scope: both,
+     keywords: ["providencia de apremio", "procedimiento de apremio", "embargo de bienes"],
+     anchor_norms: ["ES.LEY.58.2003.art.167", "ES.LEY.58.2003.art.168", "ES.LEY.58.2003.art.169", "ES.LEY.58.2003.art.170", "ES.LEY.58.2003.art.171"]}
+  - {id: LGT.VERIFICACION_DATOS, name: "Verificación de datos", parent: LGT, tax: LGT, scope: both,
+     keywords: ["verificación de datos"],
+     anchor_norms: ["ES.LEY.58.2003.art.131", "ES.LEY.58.2003.art.132", "ES.LEY.58.2003.art.133"]}
+  - {id: LGT.PRESCRIPCION, name: "Prescripción y caducidad", parent: LGT, tax: LGT, scope: both,
+     keywords: ["prescribirán a los cuatro años", "prescripción del derecho", "interrupción de la prescripción"],
+     anchor_norms: ["ES.LEY.58.2003.art.66", "ES.LEY.58.2003.art.67", "ES.LEY.58.2003.art.68", "ES.LEY.58.2003.art.69", "ES.LEY.58.2003.art.70"]}
+  - {id: LGT.RECTIFICACION_AUTOLIQ, name: "Rectificación de autoliquidaciones e ingresos indebidos", parent: LGT, tax: LGT, scope: both,
+     keywords: ["solicitud de rectificación", "ingresos indebidos", "devolución de ingresos indebidos"],
+     anchor_norms: ["ES.LEY.58.2003.art.120", "ES.LEY.58.2003.art.221"]}
+
+  # ════════════════════════════════════════════════════════════════════
+  #  RETA subtree  (6 leaves)
+  # ════════════════════════════════════════════════════════════════════
+  - {id: RETA.IT, name: "Incapacidad temporal (IT)", parent: RETA, tax: RETA, scope: autonomo,
+     keywords: ["incapacidad temporal", "subsidio por incapacidad", "baja médica"],
+     anchor_norms: ["ES.RDLEG.8.2015.art.169", "ES.RDLEG.8.2015.art.170", "ES.RDLEG.8.2015.art.171", "ES.RDLEG.8.2015.art.305", "ES.RDLEG.8.2015.art.306", "ES.RDLEG.8.2015.art.307", "ES.RDLEG.8.2015.art.308"]}
+  - {id: RETA.CESE_ACTIVIDAD, name: "Prestación por cese de actividad", parent: RETA, tax: RETA, scope: autonomo,
+     keywords: ["cese de actividad", "prestación por cese", "paro de los autónomos"],
+     anchor_norms: ["ES.LEY.20.2007.art.26", "ES.LEY.20.2007.art.27", "ES.LEY.20.2007.art.28", "ES.RDLEG.8.2015.art.327", "ES.RDLEG.8.2015.art.328", "ES.RDLEG.8.2015.art.329", "ES.RDLEG.8.2015.art.330", "ES.RDLEG.8.2015.art.331"]}
+  - {id: RETA.COTIZACION, name: "Cotización por ingresos reales (RD 504/2022)", parent: RETA, tax: RETA, scope: autonomo,
+     keywords: ["cotización por ingresos reales", "base de cotización", "tramo de cotización", "rendimientos netos"],
+     anchor_norms: ["ES.RD.504.2022", "ES.RDLEG.8.2015.art.308", "ES.RDLEG.8.2015.art.309", "ES.RDLEG.8.2015.art.310"]}
+  - {id: RETA.ENCUADRAMIENTO, name: "Encuadramiento (alta, baja, pluriactividad)", parent: RETA, tax: RETA, scope: autonomo,
+     keywords: ["régimen especial de los trabajadores", "alta en el régimen", "baja en el régimen", "pluriactividad", "campo de aplicación"],
+     anchor_norms: ["ES.LEY.20.2007.art.1", "ES.LEY.20.2007.art.2", "ES.LEY.20.2007.art.3", "ES.LEY.20.2007.art.4", "ES.LEY.20.2007.art.5", "ES.LEY.20.2007.art.6", "ES.RDLEG.8.2015.art.305"]}
+  - {id: RETA.TRADE, name: "Trabajador autónomo económicamente dependiente (TRADE)", parent: RETA, tax: RETA, scope: autonomo,
+     keywords: ["trabajador autónomo económicamente dependiente", "TRADE", "el 75 por ciento"],
+     anchor_norms: ["ES.LEY.20.2007.art.11", "ES.LEY.20.2007.art.12", "ES.LEY.20.2007.art.13", "ES.LEY.20.2007.art.14", "ES.LEY.20.2007.art.15", "ES.LEY.20.2007.art.16", "ES.LEY.20.2007.art.17", "ES.LEY.20.2007.art.18"]}
+  - {id: RETA.TARIFA_PLANA, name: "Tarifa plana (alta inicial)", parent: RETA, tax: RETA, scope: autonomo,
+     keywords: ["tarifa plana", "cuota reducida", "alta inicial", "80 euros"],
+     anchor_norms: ["ES.LEY.20.2007.art.31", "ES.RD.504.2022"]}
+
+  # ════════════════════════════════════════════════════════════════════
+  #  PGC subtree  (8 leaves)  —  contabilidad
+  # ════════════════════════════════════════════════════════════════════
+  - {id: PGC.CUENTAS_ANUALES, name: "Cuentas anuales (balance, PyG, ECPN, EFE, memoria)", parent: PGC, tax: PGC, scope: accountant,
+     keywords: ["cuentas anuales", "balance", "cuenta de pérdidas y ganancias", "estado de cambios en el patrimonio neto", "estado de flujos de efectivo", "memoria"],
+     anchor_norms: ["ES.RD.1514.2007"]}
+  - {id: PGC.SUBVENCIONES, name: "Subvenciones, donaciones y legados", parent: PGC, tax: PGC, scope: accountant,
+     keywords: ["subvenciones", "donaciones y legados", "reintegrables"],
+     anchor_norms: ["ES.RD.1514.2007"]}
+  - {id: PGC.VALOR_RAZONABLE, name: "Valor razonable + criterios de valoración", parent: PGC, tax: PGC, scope: accountant,
+     keywords: ["valor razonable", "coste histórico", "valor neto realizable", "criterios de valoración"],
+     anchor_norms: ["ES.RD.1514.2007"]}
+  - {id: PGC.INSTRUMENTOS_FINANCIEROS, name: "Instrumentos financieros", parent: PGC, tax: PGC, scope: accountant,
+     keywords: ["instrumentos financieros", "activos financieros", "pasivos financieros", "instrumentos de patrimonio"],
+     anchor_norms: ["ES.RD.1514.2007"]}
+  - {id: PGC.PROVISIONES, name: "Provisiones y contingencias", parent: PGC, tax: PGC, scope: accountant,
+     keywords: ["provisiones", "obligaciones presentes", "contingencias", "provisión por reestructuración"],
+     anchor_norms: ["ES.RD.1514.2007"]}
+  - {id: PGC.EXISTENCIAS, name: "Existencias (grupo 3)", parent: PGC, tax: PGC, scope: accountant,
+     keywords: ["existencias", "mercaderías", "materias primas", "valor neto realizable"],
+     anchor_norms: ["ES.RD.1514.2007"]}
+  - {id: PGC.INMOVILIZADO_MATERIAL, name: "Inmovilizado material (grupo 21) + leasing", parent: PGC, tax: PGC, scope: accountant,
+     keywords: ["inmovilizado material", "construcciones", "maquinaria", "elementos de transporte", "arrendamiento financiero", "leasing"],
+     anchor_norms: ["ES.RD.1514.2007"]}
+  - {id: PGC.INMOVILIZADO_INTANGIBLE, name: "Inmovilizado intangible (grupo 20)", parent: PGC, tax: PGC, scope: accountant,
+     keywords: ["inmovilizado intangible", "propiedad industrial", "aplicaciones informáticas", "fondo de comercio"],
+     anchor_norms: ["ES.RD.1514.2007"]}
