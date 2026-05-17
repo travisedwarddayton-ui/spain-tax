@@ -216,60 +216,72 @@ async def check_modelo_casillas(payload: dict) -> dict:
     """For the form, list casillas the taxpayer should have filed based on
     their eligible :Deduction set, vs what they actually filed.
 
-    NOTE: per-casilla declared values come from prior return ingestion
-    (we have :TaxpayerFact.modelo + .casilla shape). For taxpayers with
-    no prior data, this surfaces ALL eligible casillas as 'eligible_no_filed'."""
+    Casillas are stored on :Form as a JSON-serialised list under
+    `casillas_json` (FalkorDB can't store nested dicts as native props).
+    Each casilla has number, label, governing_norm, section, etc.
+
+    NOTE: per-casilla declared values come from prior return ingestion.
+    For taxpayers with no prior data, this surfaces ALL eligible
+    casillas as 'eligible_no_filed' (the audit value)."""
+    import json
     from spain_tax.services.falkor import query_corpus, query_tenant_graph
 
     form_code = payload["form_code"]
     tid = payload["taxpayer_id"]
     year = payload["period_year"]
 
-    # Look up casillas relevant for this form (from :Form node + :Deduction.form_code refs)
     form_rows = await query_corpus(
         """
         MATCH (f:Form {form_code: $fc})
-        OPTIONAL MATCH (d:Deduction) WHERE d.tax IS NOT NULL
-        WITH f
-        RETURN coalesce(f.casillas_relevantes, []) AS casillas,
-               coalesce(f.name, $fc)               AS name
+        RETURN coalesce(f.casillas_json, '[]') AS casillas_json,
+               coalesce(f.title, $fc)          AS title
+        ORDER BY f.year DESC
+        LIMIT 1
         """,
         {"fc": form_code},
     )
     if not form_rows:
         return {"casilla_checks": []}
 
-    # Get declared values from tenant graph (if any prior return data ingested)
-    declared_rows = await query_tenant_graph(
-        tid,
-        """
-        MATCH (f:TaxpayerFact)
-        WHERE f.taxpayer_id = $tid AND f.period_year = $year
-          AND f.form_code = $fc
-        RETURN coalesce(f.casilla, '')  AS casilla,
-               coalesce(f.value_eur, 0) AS value
-        """,
-        {"tid": tid, "year": year, "fc": form_code},
-    )
-    declared = {r["casilla"]: float(r["value"]) for r in declared_rows if r["casilla"]}
+    try:
+        casillas = json.loads(form_rows[0].get("casillas_json") or "[]")
+    except Exception:
+        casillas = []
+
+    # Declared values for this form/period from tenant graph
+    try:
+        declared_rows = await query_tenant_graph(
+            tid,
+            """
+            MATCH (f:TaxpayerFact)
+            WHERE f.taxpayer_id = $tid AND f.period_year = $year
+              AND f.form_code = $fc
+            RETURN coalesce(toString(f.casilla), '') AS casilla,
+                   coalesce(f.value_eur, 0)         AS value
+            """,
+            {"tid": tid, "year": year, "fc": form_code},
+        )
+        declared = {r["casilla"]: float(r["value"]) for r in declared_rows
+                      if r.get("casilla")}
+    except Exception:
+        declared = {}
 
     out: list[ModeloCasillaCheck] = []
-    for casilla in (form_rows[0].get("casillas") or [])[:50]:    # cap per-form
-        if isinstance(casilla, dict):
-            cid = casilla.get("id", "")
-            cname = casilla.get("name", "")
-        else:
-            cid = str(casilla); cname = ""
-        declared_value = declared.get(cid)
+    for c in casillas[:80]:                     # cap per-form
+        cnum = str(c.get("number", ""))
+        clabel = c.get("label", "")
+        gov_norm = c.get("governing_norm", "")
+        declared_value = declared.get(cnum)
         out.append(ModeloCasillaCheck(
             form_code=form_code,
-            casilla=cid,
-            casilla_name=cname,
-            estado="filed_ok" if declared_value is not None else "eligible_no_filed",
+            casilla=cnum,
+            casilla_name=clabel,
+            estado=("filed_ok" if declared_value is not None
+                    else "eligible_no_filed"),
             declared_value=declared_value,
-            expected_value=None,        # would be computed by deduction evaluators
+            expected_value=None,
             delta_eur=None,
-            related_deduction_canonical_id=None,
+            related_deduction_canonical_id=gov_norm or None,
         ))
     return {"casilla_checks": out}
 

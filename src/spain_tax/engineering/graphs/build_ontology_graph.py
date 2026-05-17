@@ -543,6 +543,17 @@ async def validate_one_decision(payload: dict) -> dict:
     kind = spec_json.get("_kind", "discover")
     props["seed_status"] = "enriched" if kind == "match" else "discovered"
     props["evidence_quote_last"] = spec_json.get("_evidence_quote", "")[:400]
+    # V5 soft-flag pickup (patch 2026-05-17): unknown attr slugs carry
+    # forward as a node property so the slug-mining job can auto-promote
+    # the legitimate ones into _KNOWN_TAXPAYER_ATTRIBUTES later. Also
+    # downgrades confidence so the missing_deductions / tax_review
+    # graphs surface this as `confianza='media|baja'` to the user.
+    unknown_attrs = spec_json.get("_unknown_attribute_slugs") or []
+    if unknown_attrs:
+        props["unknown_attribute_slugs"] = unknown_attrs
+        props["confidence"] = "low"
+    else:
+        props["confidence"] = "high"
 
     return {"validated_specs": [ValidatedSpec(
         canonical_id=spec.canonical_id,
@@ -617,6 +628,48 @@ async def _persist_one(spec: ValidatedSpec) -> tuple[Optional[str], str]:
         return None, "failed"
 
 
+async def _persist_rejected_spec(rejected: RejectedSpec, run_id: str) -> bool:
+    """Persist a rejected spec as a :RejectedSpec node — never silently
+    discard. Lets future runs mine WHY discoveries got rejected (via
+    Cypher) and decide whether to widen the whitelist / fix the seed."""
+    from spain_tax.services.falkor import query_corpus
+    import hashlib
+
+    spec_json = rejected.get("spec_json") or {}
+    # Stable finger-print so the same rejection across runs doesn't dup
+    fp_src = (rejected.get("source_pdf_sha256", "") + "::" +
+                str(rejected.get("source_chunk_idx", "")) + "::" +
+                json.dumps(spec_json.get("canonical_id", ""), sort_keys=True) + "::" +
+                rejected.get("reason", ""))
+    fp = hashlib.sha256(fp_src.encode()).hexdigest()[:24]
+
+    props = {
+        "fingerprint":            fp,
+        "run_id":                 run_id,
+        "canonical_id_attempt":   spec_json.get("canonical_id", "")[:200],
+        "reason":                 (rejected.get("reason") or "")[:600],
+        "reason_class":           (rejected.get("reason") or "").split(":", 1)[0],
+        "source_pdf_sha256":      rejected.get("source_pdf_sha256", ""),
+        "source_chunk_idx":       int(rejected.get("source_chunk_idx") or 0),
+        "spec_json":              json.dumps(spec_json, ensure_ascii=False)[:4000],
+        "kind":                   spec_json.get("_kind", "discover"),
+        "matched_seed_attempt":   spec_json.get("_matched_seed_id") or "",
+        "evidence_quote":         (spec_json.get("_evidence_quote") or "")[:400],
+        "rejected_at":            datetime.utcnow().isoformat(timespec="seconds"),
+    }
+    try:
+        await query_corpus(
+            """
+            MERGE (r:RejectedSpec {fingerprint: $fp})
+            SET r += $props
+            """,
+            {"fp": fp, "props": props},
+        )
+        return True
+    except Exception:
+        return False
+
+
 async def persist_decisions(state: OntologyBuildState) -> dict:
     persisted: list[str] = []
     enriched:  list[str] = []
@@ -630,10 +683,20 @@ async def persist_decisions(state: OntologyBuildState) -> dict:
             enriched.append(cid)
         elif status == "discovered":
             discovered.append(cid)
+
+    # 2026-05-17 patch: also persist :RejectedSpec so we never lose
+    # discovery data again. Idempotent fingerprint-based MERGE.
+    rejected_persisted = 0
+    run_id = state.get("run_id", "unknown-run")
+    for r in state.get("rejected_specs", []):
+        if await _persist_rejected_spec(r, run_id):
+            rejected_persisted += 1
+
     return {
         "persisted_canonical_ids":  persisted,
         "enriched_canonical_ids":   enriched,
         "discovered_canonical_ids": discovered,
+        "_rejected_persisted":       rejected_persisted,  # type: ignore[typeddict-item]
     }
 
 

@@ -147,14 +147,29 @@ async def v4_citations_exist(s: dict) -> Optional[str]:
 
 
 def v5_attributes_known(s: dict) -> Optional[str]:
+    """SOFT check (changed 2026-05-17): unknown attribute slugs are
+    no longer a hard rejection. They get carried on the persisted node
+    as `unknown_attribute_slugs` so:
+      - the discovery still lands (no silent loss)
+      - downstream validator V6 surfaces them as a `warning` (not error)
+      - the slug-mining script can later auto-promote the legitimate
+        ones into `_KNOWN_TAXPAYER_ATTRIBUTES`
+
+    Rationale: 2,429/2,700 rejections in the 2026-05-16 full build
+    were V5-only — all real discoveries Qwen made that used novel-but-
+    sensible attribute names (`tipo_residencia`, `zona_de_mercado`,
+    `fecha_de_incidente_dana`). Hard rejection killed every discovery.
+    Returning None here = the spec passes; the unknown slugs are
+    captured on the node via the build's persist path."""
     attrs = s.get("requires_attributes") or []
     if not isinstance(attrs, list):
-        return f"requires_attributes must be list"
+        return "requires_attributes must be a list"
     unknown = [a for a in attrs if a not in _KNOWN_TAXPAYER_ATTRIBUTES]
     if unknown:
-        return (f"unknown attribute slugs: {unknown}. "
-                f"Add to _KNOWN_TAXPAYER_ATTRIBUTES in deduction_validators "
-                f"OR adjust the LLM prompt to only use the known list.")
+        # Stash on the spec dict for the persist path to pick up.
+        # (We mutate spec_json here — only place in the validator chain
+        # that does — but it's safe because spec_json is single-owner.)
+        s["_unknown_attribute_slugs"] = unknown
     return None
 
 

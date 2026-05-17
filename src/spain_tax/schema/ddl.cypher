@@ -162,6 +162,18 @@ CREATE INDEX FOR (f:ValidationFinding) ON (f.dimension);
 //   [:PRODUCED]   validation_run → validation_finding
 //   [:EVALUATED]  validation_finding → deduction
 
+// ── :RejectedSpec — never silently drop discoveries (v0.6, 2026-05-17) ─
+// Every rejected_specs entry from build_ontology_graph now lands here
+// as a node. Lets the slug-mining script + future analysis query why
+// discoveries failed without re-running the whole build. Fingerprint
+// MERGE key prevents duplicates across re-runs.
+CREATE INDEX FOR (r:RejectedSpec) ON (r.fingerprint);
+CREATE INDEX FOR (r:RejectedSpec) ON (r.run_id);
+CREATE INDEX FOR (r:RejectedSpec) ON (r.reason_class);
+CREATE INDEX FOR (r:RejectedSpec) ON (r.canonical_id_attempt);
+CREATE INDEX FOR (r:RejectedSpec) ON (r.source_pdf_sha256);
+CREATE INDEX FOR (r:RejectedSpec) ON (r.kind);
+
 // Edge taxonomy additions for v0.3:
 //   [:HAS_CHILD]              category → category   (taxonomy hierarchy)
 //   [:CATEGORIZED_AS          norm → category       (classifier output)
