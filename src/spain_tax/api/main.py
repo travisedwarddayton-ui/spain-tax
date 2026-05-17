@@ -12,6 +12,7 @@ Exceptions are surfaced as JSON; never raise to the framework.
 """
 
 from __future__ import annotations
+import asyncio
 import json
 import os
 from datetime import datetime
@@ -42,11 +43,11 @@ class RetrieveRequest(BaseModel):
 
 class RetrieveHit(BaseModel):
     canonical_id: str
-    title: str
-    binding_force: str
-    actor_organism: str
-    snippet: str
-    score: float
+    title: str = ""
+    binding_force: str = ""    # empty for :Articulo / :Apartado sub-nodes
+    actor_organism: str = ""   # only present on parent :Norm
+    snippet: str = ""
+    score: float = 0.0
     cited_chain: list[dict] = []
 
 
@@ -122,11 +123,14 @@ async def retrieve(req: RetrieveRequest):
         if req.expand_citations_depth > 0:
             chain = await _expand_citations(cid, req.expand_citations_depth)
 
+        # Coerce None → "" defensively. Article sub-nodes (:Articulo,
+        # :Apartado) don't carry binding_force/actor_organism — those are
+        # on the parent :Norm. Pydantic str fields don't accept None.
         final_hits.append({
             "canonical_id":    cid,
-            "title":           meta.get("title", ""),
-            "binding_force":   meta.get("binding_force", ""),
-            "actor_organism":  meta.get("actor_organism", ""),
+            "title":           meta.get("title") or "",
+            "binding_force":   meta.get("binding_force") or "",
+            "actor_organism":  meta.get("actor_organism") or "",
             "snippet":         (meta.get("body_md") or "")[:600],
             "score":           hit.get("score", 0.0),
             "cited_chain":     chain,
@@ -206,23 +210,30 @@ async def optimise(req: OptimiseRequest, x_taxpayer_id: str = Header(...)):
     try:
         from spain_tax.graphs.optimise_graph import build_optimise_graph
         graph = build_optimise_graph()
-        result = await graph.ainvoke({
-            "taxpayer_id":     x_taxpayer_id,
-            "period_year":     req.period_year,
-            "period_quarter":  req.period_quarter,
-            "audience":        req.audience,
-            "facts_loaded":    0,
-            "facts_classified":0,
-            "levers_candidate":[],
-            "levers_evaluated":[],
-            "ranked":          [],
-            "answer_md":       None,
-        })
+        # 60s hard timeout so a stuck node (e.g. vLLM downtime, embedding
+        # load contention) doesn't hang the request indefinitely.
+        result = await asyncio.wait_for(
+            graph.ainvoke({
+                "taxpayer_id":     x_taxpayer_id,
+                "period_year":     req.period_year,
+                "period_quarter":  req.period_quarter,
+                "audience":        req.audience,
+                "facts_loaded":    0,
+                "facts_classified":0,
+                "levers_candidate":[],
+                "levers_evaluated":[],
+                "ranked":          [],
+                "answer_md":       None,
+            }),
+            timeout=60.0,
+        )
         return {
             "taxpayer_id": x_taxpayer_id,
             "ranked": result.get("ranked", []),
             "answer_md": result.get("answer_md"),
         }
+    except asyncio.TimeoutError:
+        raise HTTPException(status_code=504, detail="optimise exceeded 60s timeout")
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"optimise failed: {type(e).__name__}: {e}")
 
