@@ -203,33 +203,52 @@ def _normalize_canonical_id(cid: str) -> list[str]:
 
 
 async def v4_citations_exist(s: dict) -> Optional[str]:
-    """The critical hallucination check. Every cited canonical_id must
-    exist as a :Norm in the corpus graph — UP TO standard normalisation
-    (case + separator + RD-LEY kind alias).
+    """Hallucination guard: at least ONE cited canonical_id must resolve
+    to a real legal node (`:Norm`, `:Articulo`, or `:Apartado`) — UP TO
+    standard normalisation (case + separator + named-law alias).
 
-    Patch 2026-05-17: relaxed from strict-equality to normalise-then-match.
-    Rationale: 30B-A3B build emitted 4,292 V4 rejections of which ~1,500
-    were pure case/separator drift, not hallucinations. Real hallucinations
-    (e.g. invented article numbers, non-existent ley numbers) still fail
-    because no normalisation variant resolves."""
+    If ALL citations are missing → reject (genuine hallucination).
+    If some-but-not-all resolve  → pass, but stash the missing list on
+                                    the spec so persist marks the deduction
+                                    as confidence='low' with a record of
+                                    which citations still need backfill.
+
+    Patch history:
+      2026-05-17 v1: introduced
+      2026-05-17 v2: case + separator + RD-LEY kind normalisation
+      2026-05-17 v3: + named-law year-variant aliases (LIS→LEY.27.2014)
+      2026-05-17 v4: + multi-label (Norm|Articulo|Apartado) lookup
+      2026-05-17 v5: ≥1-valid-cite softening; spec passes with
+                     `_partial_valid_citations` marker if some cites resolve
+                     and others don't. Confidence=low. Rationale: 85.4% of
+                     V4-rejected specs in the 30B-A3B build had ≥1 valid
+                     cite + ≥1 cite to a recent law (RD-Ley 6/2024 DANA,
+                     Ley 24/2023, etc.) we hadn't ingested. Rejecting them
+                     killed real discoveries.
+    """
     from spain_tax.services.falkor import query_corpus
     cites = s.get("citation_canonical_ids") or []
     if not cites:
         return "citation_canonical_ids is empty"
     if not isinstance(cites, list):
         return f"citation_canonical_ids must be list, got {type(cites).__name__}"
-    # Expand each cite to its normalisation variants, lookup the union.
     variants_per_cite = [(c, _normalize_canonical_id(c)) for c in cites]
     all_variants = list({v for _, vs in variants_per_cite for v in vs})
     rows = await query_corpus(
-        "MATCH (n:Norm) WHERE n.canonical_id IN $cids RETURN n.canonical_id AS cid",
+        "MATCH (n) WHERE (n:Norm OR n:Articulo OR n:Apartado) "
+        "AND n.canonical_id IN $cids RETURN n.canonical_id AS cid",
         {"cids": all_variants},
     )
     found = {r["cid"] for r in rows}
-    # A cite passes if ANY of its variants is in found.
-    missing = [c for c, vs in variants_per_cite if not any(v in found for v in vs)]
+    resolved = [c for c, vs in variants_per_cite if any(v in found for v in vs)]
+    missing  = [c for c, vs in variants_per_cite if not any(v in found for v in vs)]
+    if not resolved:
+        # all hallucinated — reject
+        return f"hallucinated citations (no cite resolves to :Norm/:Articulo/:Apartado): {missing}"
     if missing:
-        return f"hallucinated citations (not in :Norm): {missing}"
+        # partial valid — pass, stash the missing list for persist to flag confidence=low
+        s["_partial_valid_citations"] = missing
+        s["_resolved_citations"] = resolved
     return None
 
 

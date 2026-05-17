@@ -133,13 +133,20 @@ async def _persist_resurrected(item: dict, run_id: str) -> tuple[bool, str]:
     if isinstance(spec.get("formula_template"), dict):
         props["formula_template_json"] = json.dumps(spec["formula_template"],
                                                      ensure_ascii=False)
-    # Mark confidence based on unknown_attribute_slugs
+    # Mark confidence based on unknown_attribute_slugs and partial-valid citations
     unknown_attrs = spec.get("_unknown_attribute_slugs") or []
+    partial_cites = spec.get("_partial_valid_citations") or []
     if unknown_attrs:
         props["unknown_attribute_slugs"] = unknown_attrs
+    if partial_cites:
+        props["unresolved_citations"] = partial_cites    # mark for future backfill
+        props["confidence"] = "low"
+    elif unknown_attrs:
         props["confidence"] = "low"
     else:
         props["confidence"] = "medium"   # resurrections are lower trust than fresh enrichments
+    # Only CITES edges for the resolved subset
+    resolved_only = spec.get("_resolved_citations") or spec.get("citation_canonical_ids") or []
 
     sha = item.get("pdf_sha")
     if sha:
@@ -148,8 +155,8 @@ async def _persist_resurrected(item: dict, run_id: str) -> tuple[bool, str]:
         "MERGE (d:Deduction {canonical_id: $cid}) SET d += $props RETURN d.canonical_id AS id",
         {"cid": cid, "props": props},
     )
-    # Create CITES edges
-    for citation in (spec.get("citation_canonical_ids") or []):
+    # Create CITES edges (only for citations that actually resolve)
+    for citation in resolved_only:
         await query_corpus(
             """
             MATCH (d:Deduction {canonical_id: $cid})
