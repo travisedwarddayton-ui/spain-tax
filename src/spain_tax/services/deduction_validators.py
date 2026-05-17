@@ -126,21 +126,77 @@ def v3_description(s: dict) -> Optional[str]:
     return None
 
 
+def _normalize_canonical_id(cid: str) -> list[str]:
+    """Generate equivalent canonical_id variants for tolerant matching.
+
+    The corpus stores legal-norm canonical_ids in a specific shape:
+        ES.LEY.35.2006.art.81.bis     (uppercase kind, dot-separated)
+        ES.RD-LEY.6.2024.art.3.1      (preserved hyphen in RD-LEY)
+
+    LLM emissions frequently drift along three axes:
+        - case:        ES.Ley.35.2006   vs   ES.LEY.35.2006
+        - separator:   ES.LEY.49-2002   vs   ES.LEY.49.2002
+        - kind alias:  ES.RDLey.4-2024  vs   ES.RD-LEY.4.2024
+
+    This helper returns all reasonable variants so V4 can do tolerant
+    lookup without compromising the hallucination guard — every cited id
+    still must resolve to a real :Norm, just up to normalisation.
+
+    Patch 2026-05-17: introduced after 30B-A3B build rejected 1,155
+    specs purely on case-mismatch (`ES.Ley.*` vs `ES.LEY.*`). Returns
+    the original plus uppercased + dot-normalised variants.
+    """
+    out = {cid}
+    # Variant 1: uppercase the document-kind tokens only (the LEY/RD/RDLey
+    # part), leave article/number tokens intact.
+    parts = cid.split(".")
+    if len(parts) >= 2:
+        # ES.<KIND>.<rest...> — uppercase index-1 token
+        upper = parts.copy()
+        upper[1] = upper[1].upper()
+        out.add(".".join(upper))
+    # Variant 2: fully uppercase letter chars (preserves dots, numbers, hyphens)
+    out.add("".join(c.upper() if c.isalpha() else c for c in cid))
+    # Variant 3: collapse hyphenated year/number into dot (49-2002 → 49.2002)
+    import re as _re
+    out.add(_re.sub(r"(\d)-(\d)", r"\1.\2", cid))
+    # Variant 4: combine v2 + v3 (most common drift pattern)
+    upper_all = "".join(c.upper() if c.isalpha() else c for c in cid)
+    out.add(_re.sub(r"(\d)-(\d)", r"\1.\2", upper_all))
+    # Variant 5: rewrite RDLey/RDLEY/RD-Ley/RD-ley → RD-LEY  (kind canonicalisation)
+    for v in list(out):
+        if "RDLey" in v or "RD-Ley" in v or "RD-ley" in v or "RDLEY" in v or "RDley" in v:
+            out.add(_re.sub(r"RD-?[Ll]ey", "RD-LEY", v))
+            out.add(_re.sub(r"RD-?LEY", "RD-LEY", v))
+    return [c for c in out if c]
+
+
 async def v4_citations_exist(s: dict) -> Optional[str]:
     """The critical hallucination check. Every cited canonical_id must
-    exist as a :Norm in the corpus graph."""
+    exist as a :Norm in the corpus graph — UP TO standard normalisation
+    (case + separator + RD-LEY kind alias).
+
+    Patch 2026-05-17: relaxed from strict-equality to normalise-then-match.
+    Rationale: 30B-A3B build emitted 4,292 V4 rejections of which ~1,500
+    were pure case/separator drift, not hallucinations. Real hallucinations
+    (e.g. invented article numbers, non-existent ley numbers) still fail
+    because no normalisation variant resolves."""
     from spain_tax.services.falkor import query_corpus
     cites = s.get("citation_canonical_ids") or []
     if not cites:
         return "citation_canonical_ids is empty"
     if not isinstance(cites, list):
         return f"citation_canonical_ids must be list, got {type(cites).__name__}"
+    # Expand each cite to its normalisation variants, lookup the union.
+    variants_per_cite = [(c, _normalize_canonical_id(c)) for c in cites]
+    all_variants = list({v for _, vs in variants_per_cite for v in vs})
     rows = await query_corpus(
         "MATCH (n:Norm) WHERE n.canonical_id IN $cids RETURN n.canonical_id AS cid",
-        {"cids": cites},
+        {"cids": all_variants},
     )
     found = {r["cid"] for r in rows}
-    missing = [c for c in cites if c not in found]
+    # A cite passes if ANY of its variants is in found.
+    missing = [c for c, vs in variants_per_cite if not any(v in found for v in vs)]
     if missing:
         return f"hallucinated citations (not in :Norm): {missing}"
     return None
