@@ -404,6 +404,15 @@ _NOTES_ES_MODEL_LEAKS = [
     "no corresponde a esta deducción",
     "irrelevante para esta",
     "fuera del alcance de este",
+    # Wave 9b additions — comparisons to OTHER deductions (model
+    # wandering off-topic; surfaced by Wave 8 round 5 judging).
+    "no es la misma que la reducción",
+    "no es la misma que la deducción",
+    "esta última es una reducción",
+    "esta última es una deducción",
+    "no debe confundirse con",
+    "no se debe confundir con",
+    "diferente de la deducción",
 ]
 
 

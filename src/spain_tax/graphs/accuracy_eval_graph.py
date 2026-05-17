@@ -267,12 +267,16 @@ async def phase_10_persist(state: AccuracyState) -> dict:
         )
 
     # 10c) :JudgeQueueItem rows for Claude to grade (idempotent on canonical_id+run_id)
+    # MERGE keyed on canonical_id, not run-scoped queue_id, so re-runs
+    # don't accumulate duplicate queue items for the same spec.
+    # Wave 9b: caught when round-5 sampling hit 4 dupes of
+    # pension_compensatoria across 4 accumulated runs (163 rows / 38 cids).
     queue_rows = []
     for s in state.get("judge_samples") or []:
         queue_rows.append({
-            "qid":         f"{rid}:judge:{s['canonical_id']}",
-            "rid":         rid,
             "canonical_id":s["canonical_id"],
+            "qid":         f"judge:{s['canonical_id']}",     # global, not run-scoped
+            "rid":         rid,
             "tax":         s.get("tax", ""),
             "scope":       s.get("scope", ""),
             "name":        s.get("name", ""),
@@ -288,9 +292,9 @@ async def phase_10_persist(state: AccuracyState) -> dict:
         await query_corpus(
             """
             UNWIND $rows AS r
-            MERGE (q:JudgeQueueItem {queue_id: r.qid})
-            SET q.run_id = r.rid,
-                q.canonical_id = r.canonical_id,
+            MERGE (q:JudgeQueueItem {canonical_id: r.canonical_id})
+            SET q.queue_id = r.qid,
+                q.run_id = r.rid,
                 q.tax = r.tax,
                 q.scope = r.scope,
                 q.name = r.name,
@@ -301,8 +305,8 @@ async def phase_10_persist(state: AccuracyState) -> dict:
                 q.extracted_from_sha = r.extracted_from_sha,
                 q.queued_at = r.queued_at,
                 q.status = r.status
-            WITH q
-            MATCH (run:AccuracyRun {run_id: q.run_id})
+            WITH q, r
+            MATCH (run:AccuracyRun {run_id: r.rid})
             MERGE (run)-[:QUEUED]->(q)
             """,
             {"rows": queue_rows},
