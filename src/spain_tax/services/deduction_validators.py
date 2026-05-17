@@ -322,6 +322,101 @@ def v8_scope_vocabulary(s: dict) -> Optional[str]:
     return None
 
 
+# ─────────────────────────────────────────────────────────────────────
+# v15_self_consistency — catches the LLM's two known confusion modes:
+#   (a) canonical_id tax/scope/ccaa doesn't match the corresponding fields
+#   (b) description self-contradicts ("Deduction labelled but description
+#       says 'no es deducción, sino exención'") or claims a different
+#       jurisdiction than the canonical_id
+# Added 2026-05-17 after Wave 5 judging revealed 2 of 5 random discoveries
+# failed exactly these two patterns. Pre-persist guard, not retroactive.
+# ─────────────────────────────────────────────────────────────────────
+# Words that, appearing in description_es, contradict the spec being a
+# real deduction. Each phrase is a marker for "this isn't a deduction".
+_NON_DEDUCTION_DENIALS = [
+    "no es una deducción",
+    "no es deducción",
+    "no es una deduccion",
+    "no es deduccion",
+    "no es una deducción sino",
+    "no es deducción sino",
+    "no se trata de una deducción",
+    "no constituye deducción",
+]
+
+# CCAA Spanish names → canonical TLA. Used to detect description claiming
+# one jurisdiction while canonical_id says another.
+_CCAA_NAME_TO_TLA = {
+    "madrid":         "MAD", "comunidad de madrid": "MAD",
+    "catalunya":      "CAT", "cataluña": "CAT", "cataluna": "CAT",
+    "andalucía":      "AND", "andalucia": "AND",
+    "valencia":       "VAL", "comunidad valenciana": "VAL",
+    "valenciana":     "VAL", "comunitat valenciana": "VAL",
+    "aragón":         "ARA", "aragon": "ARA",
+    "asturias":       "AST", "principado de asturias": "AST",
+    "baleares":       "BAL", "illes balears": "BAL", "balears": "BAL",
+    "canarias":       "CAN", "islas canarias": "CAN",
+    "cantabria":      "CNT",
+    "castilla y león":"CYL", "castilla y leon": "CYL",
+    "castilla-la mancha":"CLM", "castilla la mancha": "CLM",
+    "extremadura":    "EXT",
+    "galicia":        "GAL",
+    "rioja":          "LRJ", "la rioja": "LRJ",
+    "murcia":         "MUR", "región de murcia": "MUR",
+    "ceuta":          "CEU",
+    "melilla":        "MEL",
+    "bizkaia":        "VIZ", "vizcaya": "VIZ",
+    "álava":          "ALV", "alava": "ALV", "araba": "ALV",
+    "gipuzkoa":       "GIP", "guipúzcoa": "GIP", "guipuzcoa": "GIP",
+    "navarra":        "NAV", "nafarroa": "NAV",
+}
+
+
+def v15_self_consistency(s: dict) -> Optional[str]:
+    """Catch self-contradicting specs at persist time. Two checks:
+
+      (a) The tax token in canonical_id must equal s['tax'].
+          (E.g. canonical_id Deduction.IRPF.* must have tax='IRPF'.)
+
+      (b) If canonical_id encodes a CCAA (.Autonomica.<CCAA> or .<CCAA>),
+          the description_es must NOT claim a DIFFERENT Spanish CCAA.
+          (Catches the Madrid-vs-Canarias pattern from Wave 5 judging.)
+
+      (c) The description must not self-deny ("no es una deducción").
+
+    Returns rejection reason string if any check fails; None otherwise.
+    """
+    cid = s.get("canonical_id", "")
+    parts = cid.split(".")
+    if len(parts) < 3:
+        return None  # slug grammar (v1) will catch this first
+    # (a) tax token agreement
+    cid_tax = parts[1]
+    spec_tax = s.get("tax", "")
+    if cid_tax and spec_tax and cid_tax != spec_tax:
+        return f"canonical_id tax token '{cid_tax}' != tax field '{spec_tax}'"
+    # (b) CCAA agreement (description vs canonical_id)
+    cid_ccaa: Optional[str] = None
+    for tok in parts:
+        if tok in _KNOWN_CCAA and tok != "*":
+            cid_ccaa = tok
+            break
+    if cid_ccaa:
+        desc_low = (s.get("description_es") or "").lower()
+        for name, tla in _CCAA_NAME_TO_TLA.items():
+            if name in desc_low and tla != cid_ccaa:
+                # description names a CCAA but it's a different one
+                return (f"description claims CCAA '{name}' (→{tla}) but "
+                        f"canonical_id encodes '{cid_ccaa}'")
+    # (c) self-denial check
+    desc_low = (s.get("description_es") or "").lower()
+    for denial in _NON_DEDUCTION_DENIALS:
+        if denial in desc_low:
+            return (f"description self-denies being a deduction "
+                    f"('{denial}'); should be persisted as a different node type")
+    return None
+
+
 # ────────────────────────────────────────────────────────────────────────
 # Composable validator runner
 # ────────────────────────────────────────────────────────────────────────
@@ -332,9 +427,11 @@ async def validate_spec(spec_json: dict) -> tuple[bool, Optional[str], bool]:
     - ok=False, reason=str  → reject, surface to quarantine
     - is_duplicate=True     → still ok (MERGE will overwrite), but flagged
     """
-    # Sync invariants first (cheap)
+    # Sync invariants first (cheap). v15 is the self-consistency guard
+    # added after Wave 5 judging found 40% of random discoveries failed
+    # canonical_id-vs-fields or description-vs-cid jurisdiction agreement.
     for v in (v1_canonical_id_grammar, v2_known_enums, v3_description,
-              v5_attributes_known, v8_scope_vocabulary):
+              v5_attributes_known, v8_scope_vocabulary, v15_self_consistency):
         reason = v(spec_json)
         if reason:
             return False, f"{v.__name__}: {reason}", False

@@ -1,4 +1,0 @@
-/home/darthship/workbench/spain-tax/src/spain_tax/scripts/run_build_ontology_full.py:23: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
-  print(f"[{datetime.utcnow().isoformat()}] healthcheck…", file=sys.stderr)
-[2026-05-17T11:10:51.405754] healthcheck…
-vLLM not ready: {'ok': True, 'models': ['qwen'], 'configured_model': 'qwen3.6-14b', 'model_loaded': False}

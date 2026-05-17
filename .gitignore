@@ -45,3 +45,5 @@ manifest.local.json
 # Eval outputs
 eval/runs/
 eval/results/
+logs/
+*.log
