@@ -372,6 +372,78 @@ _CCAA_NAME_TO_TLA = {
 }
 
 
+# ─────────────────────────────────────────────────────────────────────
+# v16_runtime_evaluability — pre-persist guard for two patterns I
+# diagnosed during Wave 5 judging that the validator-deterministic
+# layers can't catch:
+#
+#   (a) Empty requires_attributes on a formula_type that NEEDS facts.
+#       A `cap`/`percent`/`percent_of_bi`/`tiered` lever with zero
+#       required attributes cannot be evaluated at runtime — the lever
+#       fires with no inputs and emits Δ=0. Counted as "weak" in 3 of
+#       20 judged samples (gastos_manutencion, vehiculo_electrico,
+#       mutualidad_alternativa_reta, punto_recarga).
+#
+#   (b) notes_es contains model-self-talk phrases that aren't real
+#       Spanish tax language. The build's LLM occasionally bleeds its
+#       reasoning ("No aplica. La deducción por X no se menciona en
+#       este contexto...") into the spec output. Real notes_es should
+#       describe deduction mechanics, not the model's introspection.
+# ─────────────────────────────────────────────────────────────────────
+_FORMULA_TYPES_NEEDING_ATTRS = {"cap", "percent", "percent_of_bi", "tiered", "brackets"}
+
+# Phrases that are model self-talk, not Spanish tax language. If notes_es
+# contains any of these the spec was contaminated by extraction reasoning.
+_NOTES_ES_MODEL_LEAKS = [
+    "no aplica. la deducción",
+    "no aplica. la deduccion",
+    "no se menciona en este contexto",
+    "no se especifica en este contexto",
+    "en este contexto. la reducción",
+    "no es relevante para esta",
+    "no corresponde a esta deducción",
+    "irrelevante para esta",
+    "fuera del alcance de este",
+]
+
+
+def v16_runtime_evaluability(s: dict) -> Optional[str]:
+    """Two-part runtime-evaluability check.
+
+    Part A: numeric-formula types must have at least one entry in
+            requires_attributes; otherwise the runtime evaluator has
+            nothing to drive the calculation off.
+    Part B: notes_es must not contain model-self-talk phrases that
+            indicate the extractor was reasoning OUT-LOUD into the
+            spec output.
+
+    Returns rejection reason if either fires; None otherwise."""
+    ftype = (s.get("formula_type") or "").lower()
+    attrs = s.get("requires_attributes") or []
+
+    # Part A — formula needs attrs but has none
+    if ftype in _FORMULA_TYPES_NEEDING_ATTRS:
+        if not isinstance(attrs, list) or len(attrs) == 0:
+            return (f"formula_type='{ftype}' requires ≥1 requires_attributes "
+                    f"for runtime evaluability (got empty list)")
+
+    # Part B — notes_es contamination
+    tpl = s.get("formula_template") or {}
+    notes = tpl.get("notes_es") if isinstance(tpl, dict) else None
+    if isinstance(notes, list):
+        joined = " ".join(str(n) for n in notes).lower()
+    elif isinstance(notes, str):
+        joined = notes.lower()
+    else:
+        joined = ""
+    if joined:
+        for leak in _NOTES_ES_MODEL_LEAKS:
+            if leak in joined:
+                return (f"notes_es contains model-self-talk phrase "
+                        f"'{leak}' — extraction reasoning leaked into spec")
+    return None
+
+
 def v15_self_consistency(s: dict) -> Optional[str]:
     """Catch self-contradicting specs at persist time. Two checks:
 
@@ -427,11 +499,15 @@ async def validate_spec(spec_json: dict) -> tuple[bool, Optional[str], bool]:
     - ok=False, reason=str  → reject, surface to quarantine
     - is_duplicate=True     → still ok (MERGE will overwrite), but flagged
     """
-    # Sync invariants first (cheap). v15 is the self-consistency guard
-    # added after Wave 5 judging found 40% of random discoveries failed
-    # canonical_id-vs-fields or description-vs-cid jurisdiction agreement.
+    # Sync invariants first (cheap). v15 + v16 are the self-consistency
+    # and runtime-evaluability guards added after Waves 5+8 judging caught
+    # patterns the structural validators didn't: jurisdiction drift in
+    # description, self-denying descriptions, empty requires_attributes
+    # on cap/percent formulas, and notes_es contamination by model
+    # self-talk.
     for v in (v1_canonical_id_grammar, v2_known_enums, v3_description,
-              v5_attributes_known, v8_scope_vocabulary, v15_self_consistency):
+              v5_attributes_known, v8_scope_vocabulary,
+              v15_self_consistency, v16_runtime_evaluability):
         reason = v(spec_json)
         if reason:
             return False, f"{v.__name__}: {reason}", False
