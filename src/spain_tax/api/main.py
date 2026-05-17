@@ -20,10 +20,28 @@ from pathlib import Path
 from typing import Optional
 
 from fastapi import FastAPI, Header, HTTPException
+from fastapi.responses import HTMLResponse, RedirectResponse
 from pydantic import BaseModel, Field
 
 
-app = FastAPI(title="Spain Tax/Accounting RAG", version="0.1.0")
+app = FastAPI(
+    title="Spain Tax/Accounting RAG",
+    version="0.1.0",
+    description=(
+        "Endpoint surface for the Spanish tax/accounting deduction ontology "
+        "(46 :Deduction · 11,474 :Norm · 62 :Lever · REAF/AECE/AEAT-anchored "
+        "fiscal review)."
+    ),
+    docs_url="/docs",         # Swagger UI — clickable explorer
+    redoc_url="/redoc",       # alternative renderer
+    openapi_url="/openapi.json",
+)
+
+
+@app.get("/", include_in_schema=False)
+async def root():
+    """Friendly landing — sends browsers to the docs explorer."""
+    return RedirectResponse(url="/docs", status_code=307)
 
 
 # ──────────────────────────────────────────────────────────────────────
