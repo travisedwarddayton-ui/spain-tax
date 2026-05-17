@@ -19,8 +19,16 @@ ENV:
 from __future__ import annotations
 import os
 
-SYNTH_BASE_URL = os.environ.get("SYNTH_BASE_URL", "http://127.0.0.1:8080/v1")
-SYNTH_MODEL = os.environ.get("SYNTH_MODEL", "qwen3.6-27b")
+# SYNTH inherits from VLLM_EXTRACTOR_* when its own envs aren't set —
+# single-process deployments don't need three matching base-URL vars.
+# Override SYNTH_BASE_URL / SYNTH_MODEL to point synth at a different
+# model (e.g. a larger qwen for higher-quality answer rendering).
+SYNTH_BASE_URL = (os.environ.get("SYNTH_BASE_URL")
+                   or os.environ.get("VLLM_EXTRACTOR_BASE_URL")
+                   or "http://127.0.0.1:8080/v1")
+SYNTH_MODEL = (os.environ.get("SYNTH_MODEL")
+                or os.environ.get("VLLM_EXTRACTOR_MODEL")
+                or "qwen3.6-27b")
 SYNTH_API_KEY = os.environ.get("SYNTH_API_KEY", "sk-local-workbench")
 SYNTH_MAX_TOK = int(os.environ.get("SYNTH_MAX_TOK", "1500"))
 SYNTH_TIMEOUT_S = float(os.environ.get("SYNTH_TIMEOUT_S", "30"))

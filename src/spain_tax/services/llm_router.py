@@ -21,8 +21,14 @@ import json
 import os
 from typing import Optional
 
-ROUTER_BASE_URL = os.environ.get("ROUTER_BASE_URL", "http://127.0.0.1:8080/v1")
-ROUTER_MODEL = os.environ.get("ROUTER_MODEL", "qwen3.6-27b")
+# ROUTER inherits from VLLM_EXTRACTOR_* when its own envs aren't set
+# (same pattern as SYNTH — single-vLLM deployments need only one env var).
+ROUTER_BASE_URL = (os.environ.get("ROUTER_BASE_URL")
+                    or os.environ.get("VLLM_EXTRACTOR_BASE_URL")
+                    or "http://127.0.0.1:8080/v1")
+ROUTER_MODEL = (os.environ.get("ROUTER_MODEL")
+                 or os.environ.get("VLLM_EXTRACTOR_MODEL")
+                 or "qwen3.6-27b")
 ROUTER_API_KEY = os.environ.get("ROUTER_API_KEY", "sk-local-workbench")
 ROUTER_TIMEOUT_S = float(os.environ.get("ROUTER_TIMEOUT_S", "30"))
 
