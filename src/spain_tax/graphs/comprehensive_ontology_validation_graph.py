@@ -120,12 +120,18 @@ async def phase_0_load_snapshot(state: ComprehensiveState) -> dict:
     no further Cypher reads during V/U/L/F/P/R/C/D/S/J grading."""
     sample_size = state.get("sample_size", 0)
 
-    # 0a) :Deduction with citations + lever + provenance
+    # 0a) :Deduction with citations + lever + provenance.
+    # Use staged WITH/collect to prevent OPTIONAL MATCH cartesian product
+    # (each Deduction × |citations| × |levers| would otherwise multiply
+    # into hundreds of duplicate rows).
     ded_cypher = """
         MATCH (d:Deduction)
         OPTIONAL MATCH (d)-[:CITES]->(n:Norm)
+        WITH d, collect(DISTINCT n.canonical_id) AS citations
         OPTIONAL MATCH (lev:Lever)-[:IMPLEMENTS]->(d)
+        WITH d, citations, head(collect(DISTINCT lev.canonical_id)) AS lever_canonical_id
         OPTIONAL MATCH (d)-[:EXTRACTED_FROM]->(p:PdfDoc)
+        WITH d, citations, lever_canonical_id, p.sha256 AS extracted_from_sha
         RETURN d.canonical_id AS canonical_id,
                 d.name AS name,
                 d.tax AS tax,
@@ -143,11 +149,22 @@ async def phase_0_load_snapshot(state: ComprehensiveState) -> dict:
                 coalesce(d.parent_canonical_id, '') AS parent_canonical_id,
                 coalesce(d.confidence, 'high') AS confidence,
                 coalesce(d.unknown_attribute_slugs, []) AS unknown_attribute_slugs,
-                p.sha256 AS extracted_from_sha,
-                collect(DISTINCT n.canonical_id) AS citations,
-                head(collect(DISTINCT lev.canonical_id)) AS lever_canonical_id
+                extracted_from_sha,
+                citations,
+                lever_canonical_id
     """
     rows = await query_corpus(ded_cypher, {})
+    # Defense: dedupe by canonical_id. FalkorDB's WITH-aggregate behavior
+    # doesn't fully collapse cartesian products from chained OPTIONAL MATCH;
+    # Python-side dedup is the simplest invariant guard.
+    seen_cids: set = set()
+    deduped_rows = []
+    for r in rows:
+        cid = r.get("canonical_id")
+        if cid and cid not in seen_cids:
+            seen_cids.add(cid)
+            deduped_rows.append(r)
+    rows = deduped_rows
     targets: list[CheckTarget] = []
     for r in rows:
         cits = [c for c in (r.get("citations") or []) if c]

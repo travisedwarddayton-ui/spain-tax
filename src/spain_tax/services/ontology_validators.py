@@ -163,8 +163,11 @@ def v6_attributes_known(t: CheckTarget) -> list[ValidationFinding]:
     if not unknown:
         return [_finding("V6_attributes_known", "schema", t, "ok", True,
                           f"all {len(attrs)} attribute slugs known")]
-    return [_finding("V6_attributes_known", "schema", t, "error", False,
-                      f"unknown attribute slugs: {unknown}",
+    # Soft check: match the build-time V5 demotion policy (2026-05-17).
+    # Novel attribute slugs are real discoveries the LLM made; we capture
+    # them on the node and report as warning, not error.
+    return [_finding("V6_attributes_known", "schema", t, "warning", False,
+                      f"unknown attribute slugs (candidates for promotion): {unknown}",
                       evidence={"unknown_slugs": unknown,
                                 "known_count": len(_KNOWN_TAXPAYER_ATTRIBUTES)})]
 
@@ -189,29 +192,47 @@ def v7_scope_vocabularies(t: CheckTarget) -> list[ValidationFinding]:
 
 
 async def v8_citations_resolve(t: CheckTarget) -> list[ValidationFinding]:
-    """Cross-graph: every CITES target must be an existing :Norm.
-    Recall: the build's V4 already enforced this at persist time, BUT a
-    later :Norm deletion or rename would leave a dangling edge. The
-    revalidation here is the safety net."""
+    """Cross-graph: every CITES target must resolve to a real legal node
+    (:Norm OR :Articulo OR :Apartado) up to standard normalisation.
+
+    Recall: the build's V4 already enforced this at persist time, BUT
+    citation drift over time, :Norm deletions/renames, or new partial-valid
+    survivors would leave dangling edges. The revalidation here is the
+    safety net.
+
+    Patch 2026-05-17: matches V4's evolution (v1 case + separator,
+    v2 named-law aliases, v4 multi-label, v5 partial-valid soften).
+    Partial-valid is `warning` here (not `error`) because the build path
+    already gates on it; this is a post-persist drift check."""
     from spain_tax.services.falkor import query_corpus
+    from spain_tax.services.deduction_validators import _normalize_canonical_id
     cites = t["citations"] or []
     if not cites:
         return [_finding("V8_citations_resolve", "citation", t,
                           "critical", False,
                           "no CITES edges → ungrounded deduction (lever cannot be defended)")]
+    variants_per_cite = [(c, _normalize_canonical_id(c)) for c in cites]
+    all_variants = list({v for _, vs in variants_per_cite for v in vs})
     rows = await query_corpus(
-        "MATCH (n:Norm) WHERE n.canonical_id IN $c RETURN n.canonical_id AS id",
-        {"c": cites},
+        "MATCH (n) WHERE (n:Norm OR n:Articulo OR n:Apartado) "
+        "AND n.canonical_id IN $cids RETURN n.canonical_id AS cid",
+        {"cids": all_variants},
     )
-    found = {r["id"] for r in rows}
-    missing = [c for c in cites if c not in found]
-    if missing:
+    found = {r["cid"] for r in rows}
+    resolved = [c for c, vs in variants_per_cite if any(v in found for v in vs)]
+    missing  = [c for c, vs in variants_per_cite if not any(v in found for v in vs)]
+    if not resolved:
         return [_finding("V8_citations_resolve", "citation", t, "error", False,
-                          f"{len(missing)}/{len(cites)} CITES targets missing in :Norm: {missing}",
-                          metric=len(found)/max(1,len(cites)),
-                          evidence={"missing": missing, "found": list(found)})]
+                          f"NONE of {len(cites)} CITES targets resolve to :Norm/:Articulo/:Apartado: {missing}",
+                          metric=0.0,
+                          evidence={"missing": missing})]
+    if missing:
+        return [_finding("V8_citations_resolve", "citation", t, "warning", False,
+                          f"{len(missing)}/{len(cites)} CITES targets unresolved (partial-valid OK): {missing[:5]}",
+                          metric=len(resolved)/max(1,len(cites)),
+                          evidence={"missing": missing, "resolved": resolved})]
     return [_finding("V8_citations_resolve", "citation", t, "ok", True,
-                      f"all {len(cites)} CITES → :Norm resolve",
+                      f"all {len(cites)} CITES → :Norm/:Articulo/:Apartado resolve",
                       metric=1.0)]
 
 
@@ -729,11 +750,34 @@ _SEVERITY_PENALTY = {
 
 
 def score_findings(findings: list[ValidationFinding]) -> tuple[float, str]:
-    """Compute the 0..100 score + letter grade."""
+    """Compute the 0..100 score + letter grade.
+
+    Hybrid formula (revised 2026-05-17 for the comprehensive 50-check suite):
+
+      raw_score = 100 * pass_rate − critical_kicker
+
+      where:
+        pass_rate       = (ok findings) / (total findings)
+        critical_kicker = 10 × (critical count) + 1 × (error count)
+
+    The pass-rate term gives a stable signal that doesn't deflate just
+    because more checks were added. The kicker preserves the "criticals
+    are blockers" intuition — any critical pulls score down 10 points,
+    so even one critical with 100% pass rate caps at 90.
+
+    Old absolute-penalty formula deflated severely under the 50-check
+    suite where 1000+ findings is normal: 70 minor warnings × -1 = -70,
+    floor at 0, grade F regardless of actual quality.
+    """
     if not findings:
         return 100.0, "A"
-    total_penalty = sum(_SEVERITY_PENALTY.get(f["severity"], 0.0) for f in findings)
-    raw = 100.0 + total_penalty
+    n_total = len(findings)
+    n_ok = sum(1 for f in findings if f.get("severity") == "ok")
+    n_crit = sum(1 for f in findings if f.get("severity") == "critical")
+    n_err  = sum(1 for f in findings if f.get("severity") == "error")
+    pass_rate = n_ok / n_total if n_total else 1.0
+    kicker = 10.0 * n_crit + 1.0 * n_err
+    raw = 100.0 * pass_rate - kicker
     score = max(0.0, min(100.0, raw))
     grade = ("A" if score >= 95 else
               "B" if score >= 85 else

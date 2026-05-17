@@ -60,7 +60,7 @@ levers:
         role: creates
       - id: ES.RD.1624.1992.art.59
         role: develops
-    evaluator_fn: ''
+    evaluator_fn: spain_tax.services.lever_evaluators_generic:evaluate_from_template
   - canonical_id: LEVER.IVA.modulos_estim_objetiva
     name: Estimación objetiva (módulos) en IVA
     description_md: 'Tributación por signos/índices/módulos. Renunciable; renuncia obliga
@@ -91,7 +91,7 @@ levers:
         role: creates
       - id: ES.RD.439.2007.art.32
         role: develops
-    evaluator_fn: ''
+    evaluator_fn: spain_tax.services.lever_evaluators_generic:evaluate_from_template
   - canonical_id: LEVER.IRPF.amortizacion_acelerada_PYMES
     name: Amortización acelerada del inmovilizado nuevo (PYMES)
     description_md: 'Multiplicar por 2 los coeficientes lineales máximos para inversiones
@@ -420,7 +420,7 @@ levers:
       - persona_fisica
     ccaa_scope: MAD
     requires_election: false
-    evaluator_fn: ''
+    evaluator_fn: spain_tax.services.lever_evaluators_generic:evaluate_from_template
   - canonical_id: LEVER.FORAL.PV.IRPF_BIZ_actividades_economicas
     name: Bizkaia — particularidades IRPF foral en rendimientos actividades económicas
     description_md: 'El IRPF foral vasco (Bizkaia) tiene tarifas y deducciones distintas
@@ -448,4 +448,4 @@ levers:
     grounded_in:
       - id: PV.NF.BIZ.13.2013
         role: creates
-    evaluator_fn: ''
+    evaluator_fn: spain_tax.services.lever_evaluators_generic:evaluate_from_template

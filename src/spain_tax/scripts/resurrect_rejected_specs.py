@@ -155,15 +155,23 @@ async def _persist_resurrected(item: dict, run_id: str) -> tuple[bool, str]:
         "MERGE (d:Deduction {canonical_id: $cid}) SET d += $props RETURN d.canonical_id AS id",
         {"cid": cid, "props": props},
     )
-    # Create CITES edges (only for citations that actually resolve)
+    # Create CITES edges. Use normalisation variants + multi-label match
+    # so we link to :Articulo / :Apartado nodes too (V4 already validated
+    # they resolve under some variant). Without this, deductions that
+    # passed V4 via :Articulo would land with no CITES edges → V8 critical.
+    from spain_tax.services.deduction_validators import _normalize_canonical_id
     for citation in resolved_only:
+        variants = _normalize_canonical_id(citation)
         await query_corpus(
             """
             MATCH (d:Deduction {canonical_id: $cid})
-            MATCH (n:Norm {canonical_id: $ncid})
+            MATCH (n) WHERE (n:Norm OR n:Articulo OR n:Apartado)
+                AND n.canonical_id IN $variants
+            WITH d, n LIMIT 1
             MERGE (d)-[c:CITES]->(n)
-            SET c.from_extraction = true, c.from_resurrection = true
-            """, {"cid": cid, "ncid": citation},
+            SET c.from_extraction = true, c.from_resurrection = true,
+                c.original_cite = $original
+            """, {"cid": cid, "variants": variants, "original": citation},
         )
     # EXTRACTED_FROM edge if PDF known
     if sha:
