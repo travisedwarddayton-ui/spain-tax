@@ -1,0 +1,263 @@
+# golden_deductions.yaml — expert-validated reference set for accuracy
+# evaluation of the :Deduction ontology.
+#
+# Used by:
+#   src/spain_tax/graphs/accuracy_eval_graph.py
+#   src/spain_tax/scripts/run_accuracy_eval.py
+#
+# Each entry is a STATEMENT OF TRUTH the extracted :Deduction must match
+# (within configured tolerance) to count as accurate. Distinct from
+# `catalog/seed/deductions_seed.yaml` which is the *starting* state for
+# the build; this deck is the *grading* set for the validator.
+#
+# ─────────────────────────────────────────────────────────────────────
+# Schema
+# ─────────────────────────────────────────────────────────────────────
+# - canonical_id              : str   — primary identity key (exact match)
+# - expected_name_regex       : str   — fallback fuzzy identity match
+# - expected_tax              : str   — must equal extracted.tax
+# - expected_scope            : str   — must equal extracted.scope
+# - expected_formula_type     : str   — must equal extracted.formula_type
+# - expected_numeric          : dict  — keys: flat_amount | percent | cap_eur |
+#                                       per_unit (any subset present in golden
+#                                       must match extracted within ±2%)
+# - expected_attributes       : list  — Jaccard ≥ 0.85 vs extracted
+# - expected_citations        : list  — at least one must appear in extracted
+#                                       CITES set
+# - source_tier               : str   — T1=seed_validated, T2=AEAT_manual_quote,
+#                                       T3=CCAA_law_quote, T4=DGT_consulta_quote
+# - source_quote              : str   — verbatim text the value was sourced from
+# - source_norm               : str   — canonical_id of the :Norm the quote came from
+# - notes                     : str   — optional caveats (e.g. "rate changes in 2025")
+#
+# ─────────────────────────────────────────────────────────────────────
+# Match rules (encoded in services/accuracy_eval.py)
+# ─────────────────────────────────────────────────────────────────────
+# A1 identity      : extracted with same canonical_id  → exact match,  OR
+#                    extracted with matching (tax,scope) AND
+#                    name regex match                  → fuzzy match
+# A2 numeric       : every key in expected_numeric must match extracted
+#                    formula_template_json within ±numeric_tolerance_pct
+# A3 eligibility   : Jaccard(extracted.requires_attributes, expected_attributes)
+#                    ≥ eligibility_jaccard_min
+# A4 citation      : intersection(extracted.CITES, expected_citations)
+#                    has cardinality ≥ citation_recall_min
+#
+# ─────────────────────────────────────────────────────────────────────
+# Extension strategy
+# ─────────────────────────────────────────────────────────────────────
+# 1. T1 entries (seed-validated) — copy from catalog/seed/deductions_seed.yaml,
+#    confirm rates against current-year AEAT Manual, mark source_quote.
+# 2. T2 entries — read AEAT Manual chapter, find paragraph with explicit
+#    rate/cap, paste as source_quote, derive source_norm from :PdfDoc.
+# 3. T3 entries — pick CCAA-specific tax (e.g. AND 5/2021 art. 23),
+#    quote the article, source_norm = ES.LEY.AND.5.2021.
+# 4. T4 entries — pick DGT consulta with binding effect, quote the answer.
+#
+# Target: 50 entries across all (tax × scope × ccaa) buckets.
+# Current: 10 T1 entries (seed-validated bedrock) — extend in subsequent waves.
+
+period_year: 2024
+threshold:
+  numeric_tolerance_pct: 2.0    # numeric values within ±2% pass
+  eligibility_jaccard_min: 0.85 # requires_attributes Jaccard overlap
+  citation_recall_min: 1        # ≥1 expected citation must appear in CITES
+
+# Per-axis pass thresholds (used by gate_ontology_ready.py).
+gates:
+  A1_identity_recall:  0.90     # 90% of golden items matched by some extracted
+  A2_numeric:          0.90     # 90% of matched items have correct numerics
+  A3_eligibility:      0.85     # mean Jaccard ≥ 0.85 across matched items
+  A4_citation:         0.90     # 90% of matched items have correct citation
+  A5_judge_approval:   0.90     # 90% of judge samples graded "approve"
+
+deductions:
+
+# ═════════════════════════════════════════════════════════════════════
+# T1 — Seed-validated (expert-curated bedrock from deductions_seed.yaml)
+# These were hand-built in earlier sessions against the AEAT Manual and
+# the LIRPF/LIS/LIVA articles. Treat as the truth floor.
+# ═════════════════════════════════════════════════════════════════════
+
+  - canonical_id: Deduction.IRPF.Cuota.Estatal.maternidad
+    expected_name_regex: "(?i)matern"
+    expected_tax: IRPF
+    expected_scope: cuota_liquida
+    expected_formula_type: flat
+    expected_numeric:
+      flat_amount: 1200                  # €/año por hijo menor de 3
+    expected_attributes:
+      [descendants_under_3_count, civil_status, regimen_irpf]
+    expected_citations:
+      - ES.LEY.35.2006.art.81
+    source_tier: T1
+    source_quote: >-
+      Las mujeres con hijos menores de 3 años con derecho a la aplicación
+      del mínimo por descendientes podrán minorar la cuota diferencial hasta
+      en 1.200 euros anuales por cada hijo menor de 3 años.
+    source_norm: ES.LEY.35.2006
+    notes: Tope = total cotizaciones SS devengadas en el período.
+
+  - canonical_id: Deduction.IRPF.Cuota.Estatal.familia_numerosa
+    expected_name_regex: "(?i)familia numerosa"
+    expected_tax: IRPF
+    expected_scope: cuota_liquida
+    expected_formula_type: tiered
+    expected_numeric: {}                  # tiers checked separately if extended
+    expected_attributes:
+      [family_numerosa_category, descendants_count, civil_status]
+    expected_citations:
+      - ES.LEY.35.2006.art.81.bis
+    source_tier: T1
+    source_quote: >-
+      1.200 euros anuales por familia numerosa general y 2.400 euros por
+      familia numerosa de categoría especial.
+    source_norm: ES.LEY.35.2006
+
+  - canonical_id: Deduction.IRPF.Base.planes_pensiones
+    expected_name_regex: "(?i)planes? de pensiones|previsi[oó]n social"
+    expected_tax: IRPF
+    expected_scope: base_imponible
+    expected_formula_type: cap
+    expected_numeric:
+      cap_eur: 1500                       # individual contribution cap (2024)
+      percent: 30                         # alt cap: 30% of net rendimientos
+    expected_attributes:
+      [plan_pensiones_contribution_eur, facturacion_anual_eur]
+    expected_citations:
+      - ES.LEY.35.2006.art.52
+    source_tier: T1
+    source_quote: >-
+      Las aportaciones a planes de pensiones individuales… reducirán la base
+      imponible general con el límite menor de las cantidades siguientes:
+      a) 30 por ciento de los rendimientos netos del trabajo o de actividades
+      económicas; b) 1.500 euros anuales.
+    source_norm: ES.LEY.35.2006
+    notes: Cap reduced from 2,000 (2021) to 1,500 (2022+). Joint plans up to 10,000.
+
+  - canonical_id: Deduction.IRPF.Cuota.Estatal.donativos
+    expected_name_regex: "(?i)donativ"
+    expected_tax: IRPF
+    expected_scope: cuota_integra
+    expected_formula_type: tiered
+    expected_numeric:
+      percent: 80                         # 80% on first €150
+    expected_attributes:
+      [donativo_acreditado_eur, donativo_recipient_type]
+    expected_citations:
+      - ES.LEY.49.2002
+    source_tier: T1
+    source_quote: >-
+      Los contribuyentes del IRPF tendrán derecho a deducir de la cuota
+      íntegra el 80 por ciento de los primeros 150 euros donados y el 35 por
+      ciento del resto. Si en los dos años anteriores se hicieran donativos
+      a la misma entidad por importe igual o superior, el porcentaje
+      aplicable al exceso será el 40 por ciento.
+    source_norm: ES.LEY.49.2002
+    notes: Percentage on excess and recurrence rules vary; primary check is 80% floor.
+
+  - canonical_id: Deduction.IRPF.Cuota.Estatal.descendiente_discapacidad
+    expected_name_regex: "(?i)descendiente.*discapacidad|hijo.*discapac"
+    expected_tax: IRPF
+    expected_scope: cuota_liquida
+    expected_formula_type: flat
+    expected_numeric:
+      flat_amount: 1200
+    expected_attributes:
+      [descendants_with_disability_count, civil_status]
+    expected_citations:
+      - ES.LEY.35.2006.art.81.bis
+    source_tier: T1
+    source_quote: >-
+      1.200 euros anuales por cada descendiente con discapacidad con
+      derecho a la aplicación del mínimo por descendientes.
+    source_norm: ES.LEY.35.2006
+
+  - canonical_id: Deduction.IRPF.Cuota.Estatal.ascendiente_discapacidad
+    expected_name_regex: "(?i)ascendiente.*discapacidad"
+    expected_tax: IRPF
+    expected_scope: cuota_liquida
+    expected_formula_type: flat
+    expected_numeric:
+      flat_amount: 1200
+    expected_attributes:
+      [ascendants_with_disability_count]
+    expected_citations:
+      - ES.LEY.35.2006.art.81.bis
+    source_tier: T1
+    source_quote: >-
+      1.200 euros anuales por cada ascendiente con discapacidad con
+      derecho a la aplicación del mínimo por ascendientes.
+    source_norm: ES.LEY.35.2006
+
+  - canonical_id: Deduction.IS.Base.reserva_capitalizacion
+    expected_name_regex: "(?i)reserva.*capitaliza"
+    expected_tax: IS
+    expected_scope: base_imponible
+    expected_formula_type: percent_of_bi
+    expected_numeric:
+      percent: 10                         # 10% of increased equity (2024 base)
+    expected_attributes:
+      [entity_type, facturacion_anual_eur]
+    expected_citations:
+      - ES.LEY.27.2014.art.25
+    source_tier: T1
+    source_quote: >-
+      Los contribuyentes que tributen al tipo general… tendrán derecho a
+      una reducción en la base imponible del 10 por ciento del importe del
+      incremento de sus fondos propios.
+    source_norm: ES.LEY.27.2014
+    notes: Aumentado al 15% a partir de 2024 con condiciones — check current period.
+
+  - canonical_id: Deduction.IVA.Regimen.recargo_equivalencia
+    expected_name_regex: "(?i)recargo de equivalencia"
+    expected_tax: IVA
+    expected_scope: regime
+    expected_formula_type: regime_choice
+    expected_numeric: {}                  # Δquota = 0 (régimen change)
+    expected_attributes:
+      [regimen_iva, entity_type, cnae_code]
+    expected_citations:
+      - ES.LEY.37.1992.art.148
+    source_tier: T1
+    source_quote: >-
+      El régimen especial del recargo de equivalencia se aplicará a los
+      comerciantes minoristas que sean personas físicas o entidades en
+      régimen de atribución de rentas en el IRPF.
+    source_norm: ES.LEY.37.1992
+
+  - canonical_id: Deduction.IVA.Regimen.criterio_caja
+    expected_name_regex: "(?i)criterio de caja"
+    expected_tax: IVA
+    expected_scope: timing
+    expected_formula_type: deferral
+    expected_numeric:
+      cap_eur: 2000000                    # facturación máxima período anterior
+    expected_attributes:
+      [regimen_iva, facturacion_anual_eur]
+    expected_citations:
+      - ES.LEY.37.1992.art.163.decies
+    source_tier: T1
+    source_quote: >-
+      Podrán aplicar el régimen especial del criterio de caja los sujetos
+      pasivos cuyo volumen de operaciones durante el año natural anterior
+      no haya superado los 2.000.000 de euros.
+    source_norm: ES.LEY.37.1992
+
+  - canonical_id: Deduction.RETA.Cuota.tarifa_plana
+    expected_name_regex: "(?i)tarifa plana"
+    expected_tax: RETA
+    expected_scope: cuota_integra
+    expected_formula_type: flat
+    expected_numeric:
+      flat_amount: 80                     # €/mes (2023+ post-cotización ingresos reales)
+    expected_attributes:
+      [activity_started_date, entity_type, facturacion_anual_eur]
+    expected_citations:
+      - ES.LEY.20.2007.art.31
+    source_tier: T1
+    source_quote: >-
+      Los trabajadores por cuenta propia que causen alta inicial… disfrutarán,
+      por un período de 12 meses, de una cuota reducida de 80 euros mensuales.
+    source_norm: ES.LEY.20.2007
+    notes: Nuevo sistema 2023 sustituye los antiguos 60€ y bonificación 80%.
