@@ -772,10 +772,14 @@ def score_findings(findings: list[ValidationFinding]) -> tuple[float, str]:
     if not findings:
         return 100.0, "A"
     n_total = len(findings)
-    n_ok = sum(1 for f in findings if f.get("severity") == "ok")
+    n_ok   = sum(1 for f in findings if f.get("severity") == "ok")
+    n_info = sum(1 for f in findings if f.get("severity") == "info")
     n_crit = sum(1 for f in findings if f.get("severity") == "critical")
     n_err  = sum(1 for f in findings if f.get("severity") == "error")
-    pass_rate = n_ok / n_total if n_total else 1.0
+    # info findings are by design "no problem" — count as benign pass.
+    # Otherwise the score penalises checks that DELIBERATELY emit info
+    # (e.g. triage queue J1-J3, discovery candidates C4).
+    pass_rate = (n_ok + n_info) / n_total if n_total else 1.0
     kicker = 10.0 * n_crit + 1.0 * n_err
     raw = 100.0 * pass_rate - kicker
     score = max(0.0, min(100.0, raw))

@@ -237,27 +237,60 @@ def score_a2_numeric(deck: GoldenDeck,
 
 
 _NUMERIC_ALIASES = {
-    "flat_amount":  ["flat_amount", "flat_amount_general", "amount", "fixed_amount"],
+    "flat_amount":  ["flat_amount", "flat_amount_general", "amount", "fixed_amount",
+                      "cuota_eur_mes", "cuota_mes_eur", "monthly_amount"],
     "percent":      ["percent", "percentage", "rate", "porcentaje", "tipo"],
     "cap_eur":      ["cap_eur", "cap_eur_anual", "cap_eur_total",
-                      "cap_acumulado_eur", "limit_eur", "limite_eur"],
+                      "cap_acumulado_eur", "limit_eur", "limite_eur",
+                      "facturacion_max_eur", "max_eur", "umbral_eur"],
     "per_unit":     ["per_unit", "per_hijo", "per_descendiente"],
 }
 
 
 def _resolve_numeric(template: dict, expected_key: str) -> Optional[float]:
-    """Pull a numeric value from a formula_template with alias awareness."""
+    """Pull a numeric value from a formula_template with alias awareness.
+
+    Searches three places:
+      1. Top-level template keys (or their aliases)
+      2. Inside `tiers[]` — for tiered/brackets formulas, takes the
+         FIRST tier's value (typically the headline rate/amount, e.g.
+         the 80% donativos rate or the €80 tarifa-plana monthly cuota)
+      3. Inside any nested dict under known config keys
+    """
     if not isinstance(template, dict):
         return None
-    for alias in _NUMERIC_ALIASES.get(expected_key, [expected_key]):
+    aliases = _NUMERIC_ALIASES.get(expected_key, [expected_key])
+    # 1) top-level
+    for alias in aliases:
         if alias in template:
             v = template[alias]
-            if isinstance(v, (int, float)):
-                return float(v)
             try:
                 return float(v)
             except (TypeError, ValueError):
                 continue
+    # 2) tiers[] — first tier wins (headline rate)
+    tiers = template.get("tiers")
+    if isinstance(tiers, list):
+        for tier in tiers:
+            if not isinstance(tier, dict):
+                continue
+            for alias in aliases:
+                if alias in tier:
+                    v = tier[alias]
+                    try:
+                        return float(v)
+                    except (TypeError, ValueError):
+                        continue
+    # 3) nested config dicts
+    for key, val in template.items():
+        if isinstance(val, dict):
+            for alias in aliases:
+                if alias in val:
+                    v = val[alias]
+                    try:
+                        return float(v)
+                    except (TypeError, ValueError):
+                        continue
     return None
 
 

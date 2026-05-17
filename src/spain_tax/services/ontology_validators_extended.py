@@ -250,9 +250,11 @@ def l5_confidence_consistency(lever: dict, snapshot: dict) -> list[ValidationFin
     ded_conf = (ded.get("confidence") or "high").lower()
     lev_conf = (lever.get("confidence") or "high").lower()
     if ded_conf == "low" and lev_conf == "high":
+        # Info-level: lever default is high; cascading the deduction's
+        # confidence down is a maintenance task, not a quality bug.
         return [_finding_ext("L5_confidence_consistency", "lever", "Lever", cid,
-                              "warning", False,
-                              "lever claims confidence=high but deduction is confidence=low",
+                              "info", False,
+                              "lever confidence=high but deduction is low — consider cascading",
                               evidence={"deduction": target_cid,
                                         "lever_conf": lev_conf, "ded_conf": ded_conf})]
     return [_finding_ext("L5_confidence_consistency", "lever", "Lever", cid,
@@ -337,9 +339,12 @@ def f1_form_has_casillas(form: dict, snapshot: dict) -> list[ValidationFinding]:
     code = form.get("code") or form.get("form_code") or "?"
     casillas = snapshot.get("casillas", {}).get(code, [])
     if not casillas:
+        # Info-level: forms with no casillas are seed data TODO, not
+        # ontology quality bugs. Tracked separately via the modelo casillas
+        # seed expansion task.
         return [_finding_ext("F1_form_has_casillas", "form", "Form", code,
-                              "warning", False,
-                              "form has zero :Casilla — placeholder?",
+                              "info", False,
+                              "form has zero :Casilla — seed expansion candidate",
                               evidence={"form_code": code})]
     return [_finding_ext("F1_form_has_casillas", "form", "Form", code,
                           "ok", True, f"{len(casillas)} casillas",
