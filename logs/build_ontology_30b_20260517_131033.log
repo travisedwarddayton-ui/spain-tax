@@ -1,0 +1,4 @@
+/home/darthship/workbench/spain-tax/src/spain_tax/scripts/run_build_ontology_full.py:23: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  print(f"[{datetime.utcnow().isoformat()}] healthcheck…", file=sys.stderr)
+[2026-05-17T11:10:34.231142] healthcheck…
+vLLM not ready: {'ok': False, 'error': 'APIConnectionError: Connection error.', 'base_url': 'http://127.0.0.1:8084/v1'}

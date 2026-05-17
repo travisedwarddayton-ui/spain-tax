@@ -1,0 +1,67 @@
+/home/darthship/workbench/spain-tax/src/spain_tax/scripts/run_build_ontology_full.py:23: DeprecationWarning: datetime.datetime.utcnow() is deprecated and scheduled for removal in a future version. Use timezone-aware objects to represent datetimes in UTC: datetime.datetime.now(datetime.UTC).
+  print(f"[{datetime.utcnow().isoformat()}] healthcheck…", file=sys.stderr)
+[2026-05-17T11:11:08.418021] healthcheck…
+  ✓ vLLM model=qwen
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "/home/darthship/workbench/spain-tax/src/spain_tax/scripts/run_build_ontology_full.py", line 87, in <module>
+    sys.exit(main())
+             ^^^^^^
+  File "/home/darthship/workbench/spain-tax/src/spain_tax/scripts/run_build_ontology_full.py", line 83, in main
+    return asyncio.run(amain())
+           ^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/asyncio/runners.py", line 194, in run
+    return runner.run(main)
+           ^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/asyncio/runners.py", line 118, in run
+    return self._loop.run_until_complete(task)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/asyncio/base_events.py", line 687, in run_until_complete
+    return future.result()
+           ^^^^^^^^^^^^^^^
+  File "/home/darthship/workbench/spain-tax/src/spain_tax/scripts/run_build_ontology_full.py", line 31, in amain
+    rows = await query_corpus(
+           ^^^^^^^^^^^^^^^^^^^
+  File "/home/darthship/workbench/spain-tax/src/spain_tax/services/falkor.py", line 74, in query_corpus
+    return await query(CORPUS_GRAPH, cypher, params)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/darthship/workbench/spain-tax/src/spain_tax/services/falkor.py", line 70, in query
+    return await asyncio.to_thread(_run)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/asyncio/threads.py", line 25, in to_thread
+    return await loop.run_in_executor(None, func_call)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/usr/lib/python3.12/concurrent/futures/thread.py", line 58, in run
+    result = self.fn(*self.args, **self.kwargs)
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/darthship/workbench/spain-tax/src/spain_tax/services/falkor.py", line 57, in _run
+    result = g.query(cypher, params or {})
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/darthship/workbench/spain-tax/.venv/lib/python3.12/site-packages/falkordb/graph.py", line 125, in query
+    return self._query(q, params=params, timeout=timeout, read_only=False)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/darthship/workbench/spain-tax/.venv/lib/python3.12/site-packages/falkordb/graph.py", line 97, in _query
+    response = self.execute_command(*command)
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/darthship/workbench/spain-tax/.venv/lib/python3.12/site-packages/redis/client.py", line 716, in execute_command
+    return self._execute_command(*args, **options)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/darthship/workbench/spain-tax/.venv/lib/python3.12/site-packages/redis/client.py", line 736, in _execute_command
+    result = conn.retry.call_with_retry(
+             ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/darthship/workbench/spain-tax/.venv/lib/python3.12/site-packages/redis/retry.py", line 120, in call_with_retry
+    return do()
+           ^^^^
+  File "/home/darthship/workbench/spain-tax/.venv/lib/python3.12/site-packages/redis/client.py", line 737, in <lambda>
+    lambda: self._send_command_parse_response(
+            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/darthship/workbench/spain-tax/.venv/lib/python3.12/site-packages/redis/client.py", line 682, in _send_command_parse_response
+    return self.parse_response(conn, command_name, **options)
+           ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/darthship/workbench/spain-tax/.venv/lib/python3.12/site-packages/redis/client.py", line 780, in parse_response
+    response = connection.read_response()
+               ^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "/home/darthship/workbench/spain-tax/.venv/lib/python3.12/site-packages/redis/connection.py", line 1364, in read_response
+    raise response
+redis.exceptions.ResponseError: unknown command 'GRAPH.QUERY', with args beginning with: 'spain_tax_corpus' 'CYPHER          MATCH (p:PdfDoc)         WHERE toLower(coalesce(p.filename, '')) STARTS WITH 'manual'        ' 
