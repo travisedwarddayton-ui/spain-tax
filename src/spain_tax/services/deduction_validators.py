@@ -126,48 +126,79 @@ def v3_description(s: dict) -> Optional[str]:
     return None
 
 
+# ────────────────────────────────────────────────────────────────────
+# Named-law alias map: practitioner shorthand → official ley canonical_id.
+# The LLM was trained on Spanish tax literature where named aliases
+# ("LIS", "LIRPF", "LIVA", "TRLIS") are far more common than the official
+# "Ley 27/2014" form. Year suffix (LIS.2015, LIS.2023) just denotes
+# "the current LIS as of that year" — same underlying law.
+# ────────────────────────────────────────────────────────────────────
+_LAW_NAME_ALIAS = {
+    "LIS":    "LEY.27.2014",
+    "LIRPF":  "LEY.35.2006",
+    "LIVA":   "LEY.37.1992",
+    "LISD":   "LEY.29.1987",
+    "LIP":    "LEY.19.1991",
+    "LGT":    "LEY.58.2003",
+    "TRLIS":  "RDLEG.4.2004",
+    "TRLIRPF":"RDLEG.3.2004",
+    "TRLIRNR":"RDLEG.5.2004",
+    "TRLITPAJD":"RDLEG.1.1993",
+}
+
+
 def _normalize_canonical_id(cid: str) -> list[str]:
     """Generate equivalent canonical_id variants for tolerant matching.
 
-    The corpus stores legal-norm canonical_ids in a specific shape:
-        ES.LEY.35.2006.art.81.bis     (uppercase kind, dot-separated)
-        ES.RD-LEY.6.2024.art.3.1      (preserved hyphen in RD-LEY)
+    LLM citation drift falls along four axes:
+        - case:        ES.Ley.35.2006     vs   ES.LEY.35.2006
+        - separator:   ES.LEY.49-2002     vs   ES.LEY.49.2002
+                       ES.LEY.27/2014     vs   ES.LEY.27.2014
+        - kind alias:  ES.RDLey.4-2024    vs   ES.RD-LEY.4.2024
+        - named law:   ES.LIS.2014.art.20 vs   ES.LEY.27.2014.art.20
+                       ES.LIRPF.2006.art.57 vs ES.LEY.35.2006.art.57
 
-    LLM emissions frequently drift along three axes:
-        - case:        ES.Ley.35.2006   vs   ES.LEY.35.2006
-        - separator:   ES.LEY.49-2002   vs   ES.LEY.49.2002
-        - kind alias:  ES.RDLey.4-2024  vs   ES.RD-LEY.4.2024
+    Returns all reasonable variants so V4 can do tolerant lookup without
+    compromising the hallucination guard — every cite must still resolve
+    to SOME variant of an existing :Norm.
 
-    This helper returns all reasonable variants so V4 can do tolerant
-    lookup without compromising the hallucination guard — every cited id
-    still must resolve to a real :Norm, just up to normalisation.
-
-    Patch 2026-05-17: introduced after 30B-A3B build rejected 1,155
-    specs purely on case-mismatch (`ES.Ley.*` vs `ES.LEY.*`). Returns
-    the original plus uppercased + dot-normalised variants.
+    Patch history:
+      2026-05-17 v1: case + separator + RD-LEY kind aliases
+      2026-05-17 v2: + named-law year-variant aliases (LIS.* → LEY.27.2014)
     """
+    import re as _re
     out = {cid}
-    # Variant 1: uppercase the document-kind tokens only (the LEY/RD/RDLey
-    # part), leave article/number tokens intact.
+    # Variant 1: uppercase the index-1 token only (ES.<KIND>.<rest...>)
     parts = cid.split(".")
     if len(parts) >= 2:
-        # ES.<KIND>.<rest...> — uppercase index-1 token
         upper = parts.copy()
         upper[1] = upper[1].upper()
         out.add(".".join(upper))
-    # Variant 2: fully uppercase letter chars (preserves dots, numbers, hyphens)
+    # Variant 2: fully uppercase letter chars
     out.add("".join(c.upper() if c.isalpha() else c for c in cid))
-    # Variant 3: collapse hyphenated year/number into dot (49-2002 → 49.2002)
-    import re as _re
+    # Variant 3: collapse hyphenated year (49-2002 → 49.2002)
     out.add(_re.sub(r"(\d)-(\d)", r"\1.\2", cid))
-    # Variant 4: combine v2 + v3 (most common drift pattern)
+    # Variant 4: slash-to-dot (27/2014 → 27.2014)
+    out.add(cid.replace("/", "."))
+    # Variant 5: combine 2+3+4 (most common drift)
     upper_all = "".join(c.upper() if c.isalpha() else c for c in cid)
-    out.add(_re.sub(r"(\d)-(\d)", r"\1.\2", upper_all))
-    # Variant 5: rewrite RDLey/RDLEY/RD-Ley/RD-ley → RD-LEY  (kind canonicalisation)
+    out.add(_re.sub(r"(\d)-(\d)", r"\1.\2", upper_all).replace("/", "."))
+    # Variant 6: RDLey/RDLEY/RD-Ley/RD-ley → RD-LEY (kind canonicalisation)
     for v in list(out):
-        if "RDLey" in v or "RD-Ley" in v or "RD-ley" in v or "RDLEY" in v or "RDley" in v:
+        if any(k in v for k in ("RDLey","RD-Ley","RD-ley","RDLEY","RDley")):
             out.add(_re.sub(r"RD-?[Ll]ey", "RD-LEY", v))
             out.add(_re.sub(r"RD-?LEY", "RD-LEY", v))
+    # Variant 7: named-law alias substitution. Matches `.<ALIAS>.` or
+    # `.<ALIAS>.<year>.` and rewrites to the canonical law id, dropping
+    # the bogus year token if present.
+    # e.g. ES.LIS.2015.art.20.1 → ES.LEY.27.2014.art.20.1
+    for v in list(out):
+        for alias, real in _LAW_NAME_ALIAS.items():
+            patt = _re.compile(rf"(^|\.){alias}(\.\d{{4}})?(\.|$)", _re.IGNORECASE)
+            new = patt.sub(rf"\1{real}\3", v)
+            if new != v:
+                out.add(new)
+                out.add("".join(c.upper() if c.isalpha() else c for c in new))
     return [c for c in out if c]
 
 
