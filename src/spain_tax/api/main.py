@@ -15,6 +15,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
@@ -57,6 +58,7 @@ class RetrieveRequest(BaseModel):
     binding_force_filter: Optional[list[str]] = None
     taxes_filter: Optional[list[str]] = None
     synthesize: bool = False                # call /v1/chat synth on results
+    rerank: bool = True                     # stage-2 cross-encoder (Qwen3-Reranker) → calibrated relevance
 
 
 class RetrieveHit(BaseModel):
@@ -65,7 +67,8 @@ class RetrieveHit(BaseModel):
     binding_force: str = ""    # empty for :Articulo / :Apartado sub-nodes
     actor_organism: str = ""   # only present on parent :Norm
     snippet: str = ""
-    score: float = 0.0
+    score: float = 0.0          # stage-1 bi-encoder cosine (fast recall)
+    rerank_score: float = 0.0   # stage-2 cross-encoder P(relevant), calibrated
     cited_chain: list[dict] = []
 
 
@@ -113,7 +116,7 @@ async def retrieve(req: RetrieveRequest):
             label="Norm",
             embedding_field=embedding_field,
             query_vec=vec,
-            k=req.top_k * 2,                 # over-fetch for post-filtering
+            k=(50 if req.rerank else req.top_k * 2),   # over-fetch a recall pool for the reranker
             filters=filters,
         )
         for r in rows:
@@ -154,7 +157,18 @@ async def retrieve(req: RetrieveRequest):
             "cited_chain":     chain,
         })
 
-    final_hits.sort(key=lambda h: h["score"], reverse=True)
+    # 3b. Stage-2 cross-encoder rerank: calibrated relevance over the recall pool.
+    if req.rerank and len(final_hits) > 1:
+        try:
+            from spain_tax.services.reranker import rerank as _rerank
+            scores = await _rerank(req.query, [h["snippet"] for h in final_hits])
+            for h, s in zip(final_hits, scores):
+                h["rerank_score"] = round(float(s), 4)
+            final_hits.sort(key=lambda h: h["rerank_score"], reverse=True)
+        except Exception:
+            final_hits.sort(key=lambda h: h["score"], reverse=True)
+    else:
+        final_hits.sort(key=lambda h: h["score"], reverse=True)
     final_hits = final_hits[:req.top_k]
 
     # 4. Optional synthesis
@@ -181,6 +195,176 @@ async def retrieve(req: RetrieveRequest):
         audience_summary=audience_summary,
         elapsed_ms=elapsed_ms,
     )
+
+
+# ──────────────────────────────────────────────────────────────────────
+# /ask — two-stage retrieval over the embedded PDF corpus
+# ──────────────────────────────────────────────────────────────────────
+class AskRequest(BaseModel):
+    query: str = Field(..., min_length=1, max_length=2000)
+    top_k: int = Field(6, ge=1, le=20)
+    recall: int = Field(60, ge=5, le=200, description="full-text candidate pool before rerank")
+    rerank: bool = True
+    synthesize: bool = True              # LLM writes a grounded answer in the user's language
+
+
+class AskHit(BaseModel):
+    subchunk_id: str
+    cosine: float = 0.0          # stage-1 bi-encoder
+    rerank_score: float = 0.0    # stage-2 cross-encoder, calibrated P(relevant)
+    text: str = ""               # the matched ~512-token sub-chunk
+    parent_context: str = ""     # its 16 KB parent block (for the LLM)
+    source_pdf: str = ""
+
+
+class AskResponse(BaseModel):
+    query: str
+    answer: str = ""             # LLM-written answer in the user's language, cited [n]
+    search_terms: str = ""       # Spanish terms the LLM derived for recall
+    hits: list[AskHit] = []
+    elapsed_ms: int = 0
+
+
+@app.post("/ask", response_model=AskResponse)
+async def ask(req: AskRequest):
+    """Ask a tax/accounting question against the embedded PDF corpus.
+
+    Stage 1 — Qwen3-Embedding bi-encoder recall over :PdfSubChunk (4096-d).
+    Stage 2 — Qwen3-Reranker cross-encoder → calibrated relevance (rerank_score).
+    Returns the matched sub-chunk + its 16 KB parent block for context.
+    """
+    from spain_tax.services.falkor import query_corpus
+    from spain_tax.services.answer import expand_query, synthesize_answer, detect_language
+    started = datetime.utcnow()
+
+    # 1. Rephrase to a SPANISH question (for same-language recall + reranking);
+    #    answer in the user's original language.
+    terms = await expand_query(req.query)
+    answer_lang = detect_language(req.query)
+
+    # 2. Vector recall over the embedded sub-chunks (Spanish query ↔ Spanish corpus).
+    from spain_tax.services.embeddings import embed_query
+    vec = await embed_query(terms)
+    if vec is None:
+        raise HTTPException(503, "embedder unavailable")
+    rows = await query_corpus(
+        "CALL db.idx.vector.queryNodes('PdfSubChunk','embedding_law',$k,vecf32($q)) "
+        "YIELD node, score RETURN node.subchunk_id AS sid, node.body_md AS text, score "
+        "ORDER BY score DESC LIMIT $k",
+        {"k": req.recall, "q": list(vec)},
+    )
+    cands = [dict(r) for r in rows]
+
+    # 3. Cross-encoder rerank → calibrated relevance.
+    if req.rerank and len(cands) > 1:
+        try:
+            from spain_tax.services.reranker import rerank as _rr
+            scores = await _rr(terms, [c["text"] for c in cands])   # Spanish query ↔ Spanish passages
+            for c, s in zip(cands, scores):
+                c["rerank_score"] = round(float(s), 4)
+            cands.sort(key=lambda c: c["rerank_score"], reverse=True)
+        except Exception:
+            cands.sort(key=lambda c: c.get("score", 0), reverse=True)
+    else:
+        cands.sort(key=lambda c: c.get("score", 0), reverse=True)
+
+    hits = []
+    for c in cands[:req.top_k]:
+        parent = await query_corpus(
+            "MATCH (s:PdfSubChunk {subchunk_id:$sid})-[:PART_OF]->(c:PdfChunk)"
+            "<-[:HAS_CHUNK]-(p:PdfDoc) RETURN c.body_md AS ctx, p.filename AS fn LIMIT 1",
+            {"sid": c["sid"]},
+        )
+        hits.append({
+            "subchunk_id":    c["sid"],
+            "cosine":         round(float(c.get("score", 0.0)), 4),
+            "rerank_score":   c.get("rerank_score", 0.0),
+            "text":           (c.get("text") or "")[:1200],
+            "parent_context": (parent[0]["ctx"] if parent else "")[:4000],
+            "source_pdf":     (parent[0]["fn"] if parent else ""),
+        })
+
+    # 4. Synthesize a grounded answer in the user's language.
+    answer = ""
+    if req.synthesize and hits:
+        answer = await synthesize_answer(req.query, hits, language=answer_lang)
+
+    elapsed_ms = int((datetime.utcnow() - started).total_seconds() * 1000)
+    return AskResponse(query=req.query, answer=answer, search_terms=terms,
+                       hits=[AskHit(**h) for h in hits], elapsed_ms=elapsed_ms)
+
+
+_CHAT_HTML = """<!doctype html>
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Spain Tax — Ask</title>
+<style>
+ :root{--bg:#0f1115;--card:#1a1d24;--accent:#4ade80;--muted:#8b93a1;--user:#2563eb}
+ *{box-sizing:border-box} body{margin:0;font:15px/1.5 -apple-system,Segoe UI,Roboto,sans-serif;background:var(--bg);color:#e6e9ef}
+ header{padding:14px 20px;border-bottom:1px solid #262a33;font-weight:600;display:flex;gap:10px;align-items:center}
+ header .dot{width:9px;height:9px;border-radius:50%;background:var(--accent)}
+ header small{color:var(--muted);font-weight:400}
+ #chat{max-width:860px;margin:0 auto;padding:20px;display:flex;flex-direction:column;gap:16px;padding-bottom:140px}
+ .msg{display:flex;flex-direction:column;gap:6px} .msg.user{align-items:flex-end}
+ .bubble{max-width:90%;padding:10px 14px;border-radius:14px;background:var(--card);border:1px solid #262a33}
+ .msg.user .bubble{background:var(--user);border-color:var(--user)}
+ .hit{border:1px solid #262a33;border-radius:10px;padding:10px 12px;margin-top:8px;background:#13161c}
+ .hit .top{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px}
+ .score{font-weight:700;padding:2px 8px;border-radius:20px;font-size:12px}
+ .score.hi{background:rgba(74,222,128,.15);color:var(--accent)} .score.mid{background:rgba(250,204,21,.15);color:#facc15}
+ .score.lo{background:rgba(148,163,184,.15);color:var(--muted)}
+ .src{color:var(--muted);font-size:12px} .cos{color:var(--muted);font-size:11px}
+ .htext{font-size:14px;color:#cdd3dd} details{margin-top:6px} summary{cursor:pointer;color:var(--muted);font-size:12px}
+ details pre{white-space:pre-wrap;font:12px/1.45 ui-monospace,monospace;color:#aab2c0;background:#0c0e12;padding:10px;border-radius:8px;max-height:260px;overflow:auto}
+ #bar{position:fixed;bottom:0;left:0;right:0;background:linear-gradient(transparent,var(--bg) 30%);padding:16px}
+ #barInner{max-width:860px;margin:0 auto;display:flex;gap:10px}
+ #q{flex:1;padding:13px 16px;border-radius:12px;border:1px solid #333a47;background:#161922;color:#fff;font-size:15px}
+ #send{padding:0 22px;border:0;border-radius:12px;background:var(--accent);color:#06240f;font-weight:700;cursor:pointer}
+ #send:disabled{opacity:.5;cursor:wait}
+ .think{color:var(--muted);font-style:italic}
+</style></head><body>
+<header><span class="dot"></span> Spain Tax · Ask <small>2-stage retrieval (Qwen3-Embedding → Qwen3-Reranker) over the AEAT/BOE corpus</small></header>
+<div id="chat"></div>
+<div id="bar"><div id="barInner">
+  <input id="q" placeholder="Pregunta fiscal o contable… p.ej. ¿Qué IVA se aplica a la hostelería?" autofocus>
+  <button id="send">Enviar</button>
+</div></div>
+<script>
+const chat=document.getElementById('chat'),q=document.getElementById('q'),send=document.getElementById('send');
+function esc(s){return (s||'').replace(/[&<>]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'}[c]));}
+function add(role,html){const m=document.createElement('div');m.className='msg '+role;m.innerHTML='<div class="bubble">'+html+'</div>';chat.appendChild(m);window.scrollTo(0,document.body.scrollHeight);return m;}
+function cls(s){return s>=0.7?'hi':s>=0.4?'mid':'lo';}
+async function ask(){
+  const text=q.value.trim(); if(!text)return;
+  q.value=''; send.disabled=true; add('user',esc(text));
+  const wait=add('assistant','<span class="think">buscando… (la primera consulta carga los modelos, ~15s)</span>');
+  try{
+    const r=await fetch('/ask',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:text,top_k:5})});
+    const d=await r.json();
+    let h='';
+    h += d.answer ? '<div class="answer">'+esc(d.answer)+'</div>' : '<span class="think">sin respuesta de las fuentes</span>';
+    h += '<div class="meta">'+d.elapsed_ms+' ms · términos: '+esc(d.search_terms||'')+'</div>';
+    if(d.hits&&d.hits.length){
+      let src='';
+      for(const hit of d.hits){
+        src+='<div class="hit"><div class="top">'
+          +'<span class="score '+cls(hit.rerank_score)+'">'+hit.rerank_score.toFixed(3)+'</span>'
+          +'<span class="src">'+esc(hit.source_pdf)+'</span></div>'
+          +'<div class="htext">'+esc(hit.text)+'</div>'
+          +'<details><summary>contexto (16 KB)</summary><pre>'+esc(hit.parent_context)+'</pre></details></div>';
+      }
+      h+='<details class="srcwrap"><summary>'+d.hits.length+' fuentes citadas</summary>'+src+'</details>';
+    }
+    wait.querySelector('.bubble').innerHTML=h;
+  }catch(e){ wait.querySelector('.bubble').innerHTML='<span class="think">error: '+esc(''+e)+'</span>'; }
+  send.disabled=false; q.focus();
+}
+send.onclick=ask; q.addEventListener('keydown',e=>{if(e.key==='Enter')ask();});
+</script></body></html>"""
+
+
+@app.get("/chat", include_in_schema=False)
+async def chat_page():
+    return HTMLResponse(_CHAT_HTML)
 
 
 async def _fetch_norm_meta(canonical_id: str) -> dict:

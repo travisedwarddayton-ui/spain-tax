@@ -45,11 +45,11 @@ CREATE INDEX FOR (f:TaxpayerFact) ON (f.pgc_account);
 CALL db.idx.fulltext.createNodeIndex({label: 'Norm',  stopwords: ['the','a','of']}, 'title', 'body_md');
 CALL db.idx.fulltext.createNodeIndex({label: 'Lever', stopwords: ['the','a','of']}, 'name', 'description_md');
 
-// ── Vector indexes (FalkorDB ≥ 4.0 syntax, int8 quantized 1024d) ──────
-CREATE VECTOR INDEX FOR (n:Norm)  ON (n.embedding_law)   OPTIONS {dimension: 1024, similarityFunction: 'cosine'};
-CREATE VECTOR INDEX FOR (n:Norm)  ON (n.embedding_acc)   OPTIONS {dimension: 1024, similarityFunction: 'cosine'};
-CREATE VECTOR INDEX FOR (n:Norm)  ON (n.embedding_facts) OPTIONS {dimension: 1024, similarityFunction: 'cosine'};
-CREATE VECTOR INDEX FOR (l:Lever) ON (l.embedding_law)   OPTIONS {dimension: 1024, similarityFunction: 'cosine'};
+// ── Vector indexes (FalkorDB ≥ 4.0 syntax, full Qwen3-Embedding-8B 4096d) ──────
+CREATE VECTOR INDEX FOR (n:Norm)  ON (n.embedding_law)   OPTIONS {dimension: 4096, similarityFunction: 'cosine'};
+CREATE VECTOR INDEX FOR (n:Norm)  ON (n.embedding_acc)   OPTIONS {dimension: 4096, similarityFunction: 'cosine'};
+CREATE VECTOR INDEX FOR (n:Norm)  ON (n.embedding_facts) OPTIONS {dimension: 4096, similarityFunction: 'cosine'};
+CREATE VECTOR INDEX FOR (l:Lever) ON (l.embedding_law)   OPTIONS {dimension: 4096, similarityFunction: 'cosine'};
 
 // ── :PdfDoc (2026-05-15): every PDF the crawler lands gets a node here. ─
 //   Lookup keys for the indexer + the runtime retriever.
@@ -59,8 +59,27 @@ CREATE INDEX FOR (p:PdfDoc) ON (p.tier);
 CREATE INDEX FOR (p:PdfDoc) ON (p.classifier_decision);
 CREATE INDEX FOR (p:PdfDoc) ON (p.embed_status);
 CALL db.idx.fulltext.createNodeIndex({label: 'PdfDoc', stopwords: ['the','a','of']}, 'filename', 'text_preview');
-CREATE VECTOR INDEX FOR (p:PdfDoc) ON (p.embedding_law) OPTIONS {dimension: 1024, similarityFunction: 'cosine'};
-CREATE VECTOR INDEX FOR (p:PdfDoc) ON (p.embedding_acc) OPTIONS {dimension: 1024, similarityFunction: 'cosine'};
+CREATE VECTOR INDEX FOR (p:PdfDoc) ON (p.embedding_law) OPTIONS {dimension: 4096, similarityFunction: 'cosine'};
+CREATE VECTOR INDEX FOR (p:PdfDoc) ON (p.embedding_acc) OPTIONS {dimension: 4096, similarityFunction: 'cosine'};
+
+// ── Small-to-big PDF chunking (2026-06-08) ───────────────────────────────────
+//   :PdfChunk     = ~16 KB PARENT context block; stores full text, NO vector.
+//                   This is what the retriever RETURNS to the LLM (info fit).
+//   :PdfSubChunk  = ~512-token focused unit; structure-aware split, embedded
+//                   with a contextual prefix → ONE 4096-d Qwen vector each.
+//                   This is what the retriever RANKS on (high cosine).
+//   :PdfDoc -[:HAS_CHUNK]-> :PdfChunk <-[:PART_OF]- :PdfSubChunk
+CREATE INDEX FOR (c:PdfChunk) ON (c.chunk_id);
+CREATE INDEX FOR (c:PdfChunk) ON (c.sha256);
+CREATE INDEX FOR (c:PdfChunk) ON (c.seq);
+CALL db.idx.fulltext.createNodeIndex({label: 'PdfChunk', stopwords: ['the','a','of']}, 'body_md');
+
+CREATE INDEX FOR (s:PdfSubChunk) ON (s.subchunk_id);
+CREATE INDEX FOR (s:PdfSubChunk) ON (s.chunk_id);
+CREATE INDEX FOR (s:PdfSubChunk) ON (s.sha256);
+CREATE INDEX FOR (s:PdfSubChunk) ON (s.embed_status);
+CALL db.idx.fulltext.createNodeIndex({label: 'PdfSubChunk', stopwords: ['the','a','of']}, 'body_md');
+CREATE VECTOR INDEX FOR (s:PdfSubChunk) ON (s.embedding_law) OPTIONS {dimension: 4096, similarityFunction: 'cosine'};
 
 // ── v0.2 patch (2026-05-14): ingest fidelity, lever evaluability, ─────
 // ── period state, reference tables (PGC / Tarifa / Form), category   ──

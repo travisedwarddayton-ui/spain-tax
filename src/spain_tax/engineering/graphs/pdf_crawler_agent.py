@@ -425,9 +425,16 @@ async def _uploader(
     manifest_lines: list[dict],
     manifest_lock: asyncio.Lock,
 ) -> None:
-    from google.cloud import storage   # imported lazily
+    import os
+    from spain_tax.services import storage_gcs
 
-    bucket = storage.Client().bucket(cfg.gcs_bucket)
+    # When SPAIN_TAX_LOCAL_STORE is set, raw PDFs go to the local NVMe CAS
+    # (GCS billing on the owning project is frozen). GCS path preserved otherwise.
+    use_local = bool(os.environ.get("SPAIN_TAX_LOCAL_STORE"))
+    bucket = None
+    if not use_local:
+        from google.cloud import storage   # imported lazily
+        bucket = storage.Client().bucket(cfg.gcs_bucket)
 
     while True:
         try:
@@ -439,25 +446,32 @@ async def _uploader(
 
         stats.uploaders_active += 1
         try:
-            sha = hashlib.sha256(item["body"]).hexdigest()
-            blob_name = f"{cfg.gcs_prefix_raw}/{sha}.pdf"
-            blob = bucket.blob(blob_name)
-
-            # Dedupe: if blob already exists, skip the upload but still log
-            existed = await asyncio.to_thread(blob.exists)
-            if existed:
-                stats.pdfs_skipped_dedupe += 1
-            else:
-                await asyncio.to_thread(
-                    blob.upload_from_string,
-                    item["body"],
-                    content_type="application/pdf",
-                )
+            if use_local:
+                # Local NVMe content-addressed store.
+                sha, gs_uri = await storage_gcs.upload_raw_cas(item["body"], ".pdf")
+                existed = False
                 stats.bytes_uploaded += len(item["body"])
+                stats.pdfs_uploaded += 1
+            else:
+                sha = hashlib.sha256(item["body"]).hexdigest()
+                blob_name = f"{cfg.gcs_prefix_raw}/{sha}.pdf"
+                blob = bucket.blob(blob_name)
 
-            stats.pdfs_uploaded += 1
+                # Dedupe: if blob already exists, skip the upload but still log
+                existed = await asyncio.to_thread(blob.exists)
+                if existed:
+                    stats.pdfs_skipped_dedupe += 1
+                else:
+                    await asyncio.to_thread(
+                        blob.upload_from_string,
+                        item["body"],
+                        content_type="application/pdf",
+                    )
+                    stats.bytes_uploaded += len(item["body"])
 
-            gs_uri = f"gs://{cfg.gcs_bucket}/{blob_name}"
+                stats.pdfs_uploaded += 1
+
+                gs_uri = f"gs://{cfg.gcs_bucket}/{blob_name}"
             async with manifest_lock:
                 manifest_lines.append({
                     "url": item["url"],

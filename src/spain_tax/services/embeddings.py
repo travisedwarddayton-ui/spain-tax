@@ -148,6 +148,10 @@ async def embed_text(text: str) -> Optional[list[float]]:
     """
     if not text or not text.strip():
         return None
+    # Deferred-embedding mode: phase-1 crawl saturates the network and persists
+    # text nodes vector-less; embeddings are backfilled in a dedicated GPU pass.
+    if os.environ.get("SKIP_EMBED") == "1":
+        return None
     text = _truncate(text)
     try:
         model = await _get_model()
@@ -158,7 +162,10 @@ async def embed_text(text: str) -> Optional[list[float]]:
         try:
             v = model.encode([text], normalize_embeddings=False, batch_size=1,
                              convert_to_numpy=True, show_progress_bar=False)
-            return _matryoshka(v[0])
+            out = _matryoshka(v[0])
+            if os.environ.get("EMBED_UNLOAD_AFTER") == "1":
+                _unload_model()
+            return out
         except Exception:
             return None
 
@@ -166,11 +173,28 @@ async def embed_text(text: str) -> Optional[list[float]]:
         return await asyncio.to_thread(_encode)
 
 
+def _unload_model():
+    """Free the embedder's GPU memory. With EMBED_UNLOAD_AFTER=1 the 16 GB
+    embedder is evicted after each query embed, so a generation model can own
+    the GPU the rest of the time (the embedder isn't needed full-time)."""
+    global _MODEL
+    try:
+        import torch
+        _MODEL = None
+        import gc; gc.collect()
+        torch.cuda.empty_cache()
+        torch.cuda.synchronize()
+    except Exception:
+        pass
+
+
 async def embed_batch(texts: list[str], model: str = "", input_type: str = "document") -> list[Optional[list[float]]]:
     """Batched embedding for indexer throughput. `model` + `input_type` kwargs
     kept for legacy callers — the single Qwen model handles both."""
     if not texts:
         return []
+    if os.environ.get("SKIP_EMBED") == "1":
+        return [None] * len(texts)
     texts = [_truncate(t) for t in texts]
     try:
         st = await _get_model()
@@ -190,10 +214,28 @@ async def embed_batch(texts: list[str], model: str = "", input_type: str = "docu
         return await asyncio.to_thread(_encode_all)
 
 
+# Qwen3-Embedding is instruction-tuned + asymmetric: QUERIES carry a task
+# instruction, DOCUMENTS do not. Embedding queries plainly (as documents)
+# flattens relevant-pair cosine (~0.73); the instruction lifts genuine
+# matches to ~0.80+. Documents must stay instruction-free.
+QUERY_INSTRUCTION = os.environ.get(
+    "EMBED_QUERY_INSTRUCTION",
+    "Instruct: Dada una pregunta fiscal o contable de un autónomo o asesor en "
+    "España, recupera los pasajes de normativa, doctrina o manuales que la "
+    "responden\nQuery: ",
+)
+
+
 async def embed_query(query: str, domain: str = "law") -> Optional[list[float]]:
-    """Embed a search query. `domain` kept for legacy compatibility but
-    ignored — Qwen3-Embedding handles the law/finance split internally."""
-    return await embed_text(query)
+    """Embed a search query WITH the Qwen3-Embedding task instruction prefix.
+
+    `domain` kept for legacy compatibility but ignored — the single Qwen
+    model handles the law/finance split internally. The instruction prefix
+    is the asymmetric half of query↔document matching; never apply it to
+    documents (see embed_text)."""
+    if not query or not query.strip():
+        return None
+    return await embed_text(QUERY_INSTRUCTION + query)
 
 
 # ────────────────────────────────────────────────────────────────────────
