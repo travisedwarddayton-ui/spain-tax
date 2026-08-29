@@ -13,6 +13,7 @@ services:
     restart: "no"                       # explicit start/stop, no auto-restart (per feedback_no_login_loops)
     ports:
       - "6390:6379"                     # Redis/Cypher only — UI not needed for ETL
+      - "3001:3000"                     # bundled FalkorDB Browser (BROWSER=1 in image)
     volumes:
       # FalkorDB persists to /var/lib/falkordb/data (CONFIG GET dir confirms).
       # Bind to host so BGSAVE produces a portable dump.rdb we can bake into

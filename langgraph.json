@@ -1,0 +1,12 @@
+{
+  "dependencies": ["."],
+  "graphs": {
+    "optimise": "./src/spain_tax/graphs/optimise_graph.py:build_optimise_graph",
+    "tax_review": "./src/spain_tax/graphs/tax_review_graph.py:build_tax_review_graph",
+    "ingest_facts": "./src/spain_tax/graphs/ingest_facts_graph.py:build_ingest_facts_graph",
+    "doc": "./src/spain_tax/graphs/doc_graph.py:build_doc_graph",
+    "accuracy_eval": "./src/spain_tax/graphs/accuracy_eval_graph.py:build_accuracy_eval_graph",
+    "ontology_validation": "./src/spain_tax/graphs/comprehensive_ontology_validation_graph.py:build_comprehensive_validation_graph"
+  },
+  "env": ".env"
+}
